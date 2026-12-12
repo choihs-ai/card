@@ -1,5 +1,43 @@
 # 노잣돈
 
-죽은 뒤 49일 동안 저승 대왕들에게 카드로 심판받는 덱빌딩 로그라이크. 포커 족보로 공덕을 쌓아 업보를 갚고 환생을 따낸다. 아이폰 사파리 세로 화면용 웹게임.
+죽은 뒤 49일 동안 저승 대왕들에게 카드로 심판받는 덱빌딩 로그라이크. 포커 족보로 공덕을 쌓아 업보를 갚고 환생을 따낸다. 아이폰 사파리 세로 화면용 웹게임. 서버 없이 돌아가고 진행은 브라우저(localStorage)에 저장된다.
 
-지금은 기획 단계다. 규칙, 수치, 화면 배치는 [SPEC.md](SPEC.md)에 있다.
+- 플레이: https://choihs-ai.github.io/card/ (main에 올라가면 GitHub Actions가 시험 → 빌드 → 배포)
+- 아이폰에서는 사파리 공유 → 홈 화면에 추가하면 주소창 없이 전체 화면으로 열린다.
+- 규칙, 수치, 화면 배치: [SPEC.md](SPEC.md)
+- 이야기와 대사: [STORY.md](STORY.md)
+
+## 실행
+
+```bash
+npm install
+npm run dev        # 개발 서버
+npm test           # 단위 테스트 (족보, 공덕 계산, 판 흐름, 봇 연기 시험)
+npm run build      # 타입 검사 + dist/ 빌드
+npm run bot -- 1000 simple,smart   # 자동 플레이 봇 1000판씩, 심판별 도달률
+npm run build && npm run e2e       # 아이폰 화면 크기로 한 판 흐름 (Playwright 필요)
+```
+
+## 구조
+
+```
+src/core/     규칙. DOM 없이 돌아간다 (봇과 테스트가 그대로 쓴다)
+  rng.ts        시드 난수. 덱·주막·꾸러미·대왕이 각자 다른 흐름을 쓴다
+  hands.ts      족보 판정
+  scoring.ts    공덕 계산. 화면이 그대로 재생하는 단계 목록을 돌려준다
+  jokers.ts     귀신 30종
+  bosses.ts     대왕 8명
+  run.ts        한 판의 상태와 행동 (내기, 버리기, 정산, 주막, 꾸러미)
+  balance.ts    수치 표
+src/art/      손으로 짠 SVG (카드, 귀신, 대왕, 인물, 배경)
+src/audio/    효과음. public/sounds의 녹음 파일을 먼저 쓰고, 없으면 잡음 기반 합성음
+src/story/    장면 대사
+src/ui/       화면
+tests/unit/   vitest
+tests/e2e/    Playwright 흐름 시험
+tools/bot/    자동 플레이 봇
+```
+
+## 효과음 파일 넣기
+
+`public/sounds/README.md` 참고. 파일을 넣고 `manifest.json`에 이름을 적으면 합성음 대신 그 파일이 나온다. 매번 음높이가 ±5% 흔들린다.

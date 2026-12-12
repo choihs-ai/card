@@ -1,0 +1,248 @@
+// 아이폰 크기 화면에서 한 판의 흐름을 따라가 본다.
+// 사용: npm run build && node tests/e2e/flow.mjs
+import { createRequire } from 'node:module';
+const require = createRequire(import.meta.url);
+const { chromium, devices } = require('playwright');
+import { spawn } from 'node:child_process';
+import { mkdirSync } from 'node:fs';
+
+const PORT = 4179;
+const BASE = `http://localhost:${PORT}/card/`;
+const SHOTS = new URL('./shots/', import.meta.url).pathname;
+mkdirSync(SHOTS, { recursive: true });
+
+const server = spawn(process.execPath, ['node_modules/vite/bin/vite.js', 'preview', '--port', String(PORT), '--strictPort'], { stdio: 'pipe' });
+await new Promise((res, rej) => {
+  server.stdout.on('data', d => { if (String(d).includes('localhost')) res(); });
+  server.on('exit', c => rej(new Error('preview exited ' + c)));
+  setTimeout(() => rej(new Error('preview timeout')), 15000);
+});
+
+const results = [];
+const check = (name, ok, info = '') => { results.push({ name, ok, info }); console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${info ? ' — ' + info : ''}`); };
+
+const sizes = [
+  ['iPhone SE 2·3세대 (375×667)', { ...devices['iPhone 8'] }],
+  ['iPhone 13', { ...devices['iPhone 13'] }],
+  ['iPhone 14 Pro Max', { ...devices['iPhone 14 Pro Max'] }],
+];
+
+const browser = await chromium.launch();
+try {
+  for (const [label, dev] of sizes) {
+    const ctx = await browser.newContext({ ...dev, deviceScaleFactor: 1 });
+    const page = await ctx.newPage();
+    const errors = [];
+    page.on('pageerror', e => errors.push(String(e)));
+    page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+    const tag = label.replace(/ /g, '');
+    await page.goto(BASE);
+    await page.waitForTimeout(300);
+    await page.getByRole('button', { name: '시드로 시작' }).tap();
+    await page.waitForTimeout(400);
+    await page.locator('.seed-input').fill('GEUMRYE7');
+    await page.getByRole('button', { name: '시작', exact: true }).tap();
+    await page.waitForSelector('.scene');
+    await page.screenshot({ path: SHOTS + tag + '-1-opening.png' });
+    await page.locator('.scene-skip').tap();
+    await page.waitForSelector('.blind-screen');
+    await page.screenshot({ path: SHOTS + tag + '-2-blind.png' });
+    await page.getByRole('button', { name: '심판 받기' }).tap();
+    await page.waitForSelector('.game');
+    await page.waitForTimeout(1200);
+    await page.screenshot({ path: SHOTS + tag + '-3-game.png' });
+
+    const vw = page.viewportSize().width;
+    const vh = page.viewportSize().height;
+    const boxes = await page.$$eval('.table .card', els => els.map(e => { const r = e.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height, r: r.right, b: r.bottom }; }));
+    check(`${label}: 손패 8장`, boxes.length === 8, String(boxes.length));
+    check(`${label}: 손패가 화면 안`, boxes.every(b => b.x >= 0 && b.r <= vw && b.b <= vh), JSON.stringify(boxes.map(b => [Math.round(b.x), Math.round(b.r)])));
+    // 회전 때문에 왼쪽 끝보다 중심 간격이 실제 손가락이 닿는 폭에 가깝다
+    const xs = boxes.map(b => b.x + b.w / 2).sort((a, b) => a - b);
+    const minStep = Math.min(...xs.slice(1).map((x, i) => x - xs[i]));
+    check(`${label}: 카드 간격(터치 폭) ≥ 44px`, minStep >= 44, `${minStep.toFixed(1)}px, 카드 폭 ${boxes[0].w.toFixed(0)}px`);
+    const smallButtons = await page.$$eval('.game button', els => els.filter(e => { const r = e.getBoundingClientRect(); return r.width > 0 && (r.height < 44 || r.width < 44); }).map(e => e.textContent));
+    check(`${label}: 버튼 44px 이상`, smallButtons.length === 0, smallButtons.join(','));
+    const overflow = await page.$eval('.game', g => { const c = g.querySelector('.controls').getBoundingClientRect(); return c.bottom <= window.innerHeight + 0.5; });
+    check(`${label}: 조작 버튼이 화면 안`, overflow);
+
+    // 카드 5장 고르기 → 들림 확인
+    const cards = page.locator('.table .card');
+    const y0 = (await cards.nth(0).boundingBox()).y;
+    for (let i = 0; i < 5; i++) await cards.nth(i).tap();
+    await page.waitForTimeout(350);
+    const y1 = (await cards.nth(0).boundingBox()).y;
+    check(`${label}: 고른 카드가 들린다`, y1 < y0 - 8, `${y0.toFixed(0)} → ${y1.toFixed(0)}`);
+    await cards.nth(5).tap();
+    await page.waitForTimeout(200);
+    const sel = await page.$$eval('.table .card.selected', e => e.length);
+    check(`${label}: 6장째는 안 골라진다`, sel === 5, String(sel));
+    // 끌어서 순서 바꾸기
+    await cards.nth(0).tap(); // 하나 풀기
+    const before = await page.evaluate(() => window.__app.run.hand.join(','));
+    const b7 = await cards.nth(7).boundingBox();
+    const b2 = await cards.nth(2).boundingBox();
+    await page.mouse.move(b7.x + b7.width / 2, b7.y + 20);
+    await page.mouse.down();
+    for (let k = 1; k <= 10; k++) await page.mouse.move(b7.x + b7.width / 2 + (b2.x - b7.x) * k / 10, b7.y + 20);
+    await page.mouse.up();
+    await page.waitForTimeout(400);
+    const after = await page.evaluate(() => window.__app.run.hand.join(','));
+    check(`${label}: 끌어서 손패 순서 바꾸기`, before !== after);
+
+    // 내기
+    const score0 = await page.evaluate(() => window.__app.run.roundScore);
+    await page.locator('.btn.play').tap();
+    await page.waitForTimeout(500);
+    await page.screenshot({ path: SHOTS + tag + '-4-scoring.png' });
+    await page.waitForFunction(() => !document.querySelector('.game.busy'), null, { timeout: 15000 });
+    const score1 = await page.evaluate(() => window.__app.run.roundScore);
+    check(`${label}: 내면 공덕이 오른다`, score1 > score0, `${score0} → ${score1}`);
+    const handLen = await page.$$eval('.table .card', e => e.length);
+    check(`${label}: 낸 만큼 다시 뽑아 8장`, handLen === 8, String(handLen));
+
+    // 버리기
+    await cards.nth(0).tap();
+    await cards.nth(1).tap();
+    await page.locator('.btn.discard').tap();
+    await page.waitForFunction(() => !document.querySelector('.game.busy'), null, { timeout: 8000 });
+    const dl = await page.evaluate(() => window.__app.run.discardsLeft);
+    check(`${label}: 버리기 횟수 줄어듦`, dl === 2, String(dl));
+
+    // 통과시키기: 업보를 낮춰서 다음 내기로 통과
+    await page.evaluate(() => { window.__app.run.target = window.__app.run.roundScore + 1; });
+    for (let i = 0; i < 2; i++) await cards.nth(i).tap();
+    await page.locator('.btn.play').tap();
+    await page.waitForSelector('.ledger', { timeout: 20000 });
+    await page.waitForTimeout(1200);
+    await page.screenshot({ path: SHOTS + tag + '-5-ledger.png' });
+    const money = await page.evaluate(() => window.__app.run.money);
+    check(`${label}: 정산 후 노잣돈`, money > 4, String(money));
+    await page.getByRole('button', { name: '저승 주막으로' }).tap();
+    await page.waitForSelector('.shop');
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: SHOTS + tag + '-6-shop.png' });
+
+    // 살 수 있는 것 하나 사기
+    await page.evaluate(() => { window.__app.run.money = 30; });
+    await page.locator('.ware').first().tap();
+    await page.waitForSelector('.sheet');
+    await page.screenshot({ path: SHOTS + tag + '-7-sheet.png' });
+    const buyBtn = page.locator('.sheet .btn.primary');
+    if (await buyBtn.isEnabled()) await buyBtn.tap();
+    await page.waitForTimeout(300);
+    // 꾸러미 열기
+    await page.locator('.pack').first().tap();
+    await page.locator('.sheet .btn.primary').tap();
+    await page.waitForSelector('.pack-overlay');
+    await page.screenshot({ path: SHOTS + tag + '-8-pack.png' });
+    await page.getByRole('button', { name: '그냥 닫기' }).tap();
+    await page.waitForTimeout(300);
+
+    // 저장/복원
+    const snap = await page.evaluate(() => JSON.stringify({ m: window.__app.run.money, j: window.__app.run.jokers.length, s: window.__app.run.seed }));
+    await page.reload();
+    await page.getByRole('button', { name: '이어하기' }).tap();
+    await page.waitForSelector('.shop');
+    const snap2 = await page.evaluate(() => JSON.stringify({ m: window.__app.run.money, j: window.__app.run.jokers.length, s: window.__app.run.seed }));
+    check(`${label}: 새로고침 후 이어하기`, snap === snap2, snap2);
+    await page.getByRole('button', { name: '다음 심판으로' }).tap();
+    await page.waitForSelector('.blind-screen');
+    await page.screenshot({ path: SHOTS + tag + '-9-blind2.png' });
+
+    // 지는 흐름: 남은 내기를 1로 줄이고 업보를 높게
+    await page.getByRole('button', { name: '심판 받기' }).tap();
+    await page.waitForSelector('.game');
+    await page.waitForTimeout(900);
+    await page.evaluate(() => { window.__app.run.handsLeft = 1; window.__app.run.target = 1e9; });
+    await page.locator('.table .card').first().tap();
+    await page.locator('.btn.play').tap();
+    await page.waitForSelector('.scene', { timeout: 20000 });
+    await page.locator('.scene-skip').tap();
+    await page.waitForSelector('.verdict');
+    await page.waitForTimeout(600);
+    await page.screenshot({ path: SHOTS + tag + '-10-verdict.png' });
+    check(`${label}: 지면 판결문`, true);
+    const saved = await page.evaluate(() => localStorage.getItem('nojat.v1.run'));
+    check(`${label}: 진 뒤 저장 지움`, saved === null);
+
+    check(`${label}: 콘솔 오류 없음`, errors.length === 0, errors.slice(0, 3).join(' | '));
+    await ctx.close();
+  }
+
+  // 이야기 흐름: 7재 대왕 심판 통과 → 반전 장면 → 주막, 환생 심판 통과 → 엔딩 → 환생 판결문
+  {
+    const ctx = await browser.newContext({ ...devices['iPhone 13'], deviceScaleFactor: 1 });
+    const page = await ctx.newPage();
+    const errors = [];
+    page.on('pageerror', e => errors.push(String(e)));
+    await page.goto(BASE);
+    await page.waitForTimeout(300);
+    await page.getByRole('button', { name: '새 판' }).tap();
+    await page.waitForSelector('.scene');
+    await page.locator('.scene-skip').tap();
+    await page.waitForSelector('.blind-screen');
+    const skipScenes = async () => {
+      for (let k = 0; k < 6; k++) {
+        await page.waitForTimeout(400);
+        const sk = page.locator('.scene-skip');
+        if (await sk.count()) await sk.first().tap().catch(() => {});
+      }
+    };
+    const clearBoss = async () => {
+      await page.getByRole('button', { name: '심판 받기' }).tap();
+      await page.waitForSelector('.scene'); // 대왕 등장
+      await page.screenshot({ path: SHOTS + 'story-king.png' });
+      await page.locator('.scene-skip').tap();
+      await page.waitForSelector('.game');
+      await page.waitForTimeout(900);
+      await page.evaluate(() => { window.__app.run.target = 1; });
+      for (let i = 0; i < 5; i++) await page.locator('.table .card').nth(i).tap();
+      await page.locator('.btn.play').tap();
+    };
+    await page.evaluate(() => { const r = window.__app.run; r.ante = 7; r.blind = 2; window.__app.save(); });
+    await page.getByRole('button', { name: '메인으로' }).tap();
+    await page.getByRole('button', { name: '이어하기' }).tap();
+    await page.waitForSelector('.blind-screen');
+    await clearBoss();
+    await page.waitForSelector('.scene', { timeout: 20000 }); // 대왕 통과 대사
+    await page.locator('.scene-skip').tap();
+    await page.waitForSelector('.ledger');
+    await page.getByRole('button', { name: '저승 주막으로' }).tap();
+    await page.waitForSelector('.scene');
+    await page.waitForTimeout(500);
+    await page.screenshot({ path: SHOTS + 'story-reveal.png' });
+    const revealBg = await page.$eval('.scene', e => e.dataset.bg);
+    check('반전 장면이 주막에서 나온다', revealBg === 'inn', revealBg);
+    await page.locator('.scene-skip').tap();
+    await page.waitForSelector('.shop');
+    const revealSeen = await page.evaluate(() => window.__app.stats.revealSeen);
+    check('반전을 봤다고 기록', revealSeen === true);
+    await page.getByRole('button', { name: '다음 심판으로' }).tap();
+    await page.waitForSelector('.blind-screen');
+    await page.evaluate(() => { const r = window.__app.run; r.blind = 2; window.__app.save(); });
+    await page.getByRole('button', { name: '메인으로' }).tap();
+    await page.getByRole('button', { name: '이어하기' }).tap();
+    await page.waitForSelector('.blind-screen');
+    await clearBoss();
+    const oldman = await page.$$eval('.ghost.oldman', e => e.length);
+    check('환생 심판에 영감 칸', oldman === 1, String(oldman));
+    await page.waitForSelector('.scene', { timeout: 20000 });
+    await skipScenes();
+    await page.waitForSelector('.verdict.won', { timeout: 20000 });
+    await page.screenshot({ path: SHOTS + 'story-won.png' });
+    const wins = await page.evaluate(() => window.__app.stats.wins);
+    check('환생하면 판결문과 승리 기록', wins === 1, String(wins));
+    check('이야기 흐름 콘솔 오류 없음', errors.length === 0, errors.slice(0, 3).join(' | '));
+    await ctx.close();
+  }
+} catch (e) {
+  check('흐름 끝까지', false, String(e).slice(0, 400));
+  for (const c of browser.contexts()) for (const p of c.pages()) await p.screenshot({ path: SHOTS + 'fail.png' }).catch(() => {});
+} finally {
+  await browser.close();
+  server.kill();
+}
+const failed = results.filter(r => !r.ok);
+console.log(`\n${results.length - failed.length}/${results.length} 통과`);
+process.exit(failed.length ? 1 : 0);

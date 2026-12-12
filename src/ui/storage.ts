@@ -1,0 +1,55 @@
+import type { JokerId } from '../core/types';
+import type { RunState } from '../core/run';
+
+export interface Stats {
+  runs: number;
+  wins: number;
+  bestAnte: number;
+  bestHand: number;
+  seenGhosts: JokerId[];
+  seenScenes: string[];
+  revealSeen: boolean;
+}
+
+export interface Settings {
+  volume: number;
+  speed: 1 | 2 | 3;
+  shake: boolean;
+  sort: 'rank' | 'suit';
+}
+
+const K = { run: 'nojat.v1.run', stats: 'nojat.v1.stats', settings: 'nojat.v1.settings' };
+
+function read<T>(key: string): T | null {
+  try {
+    const s = localStorage.getItem(key);
+    return s ? (JSON.parse(s) as T) : null;
+  } catch {
+    return null;
+  }
+}
+
+function write(key: string, v: unknown) {
+  try {
+    localStorage.setItem(key, JSON.stringify(v));
+  } catch { /* 저장 공간이 없으면 조용히 넘어간다 */ }
+}
+
+export function loadStats(): Stats {
+  return { runs: 0, wins: 0, bestAnte: 0, bestHand: 0, seenGhosts: [], seenScenes: [], revealSeen: false, ...(read<Stats>(K.stats) ?? {}) };
+}
+export const saveStats = (s: Stats) => write(K.stats, s);
+
+export function loadSettings(): Settings {
+  return { volume: 0.8, speed: 1, shake: true, sort: 'rank', ...(read<Settings>(K.settings) ?? {}) };
+}
+export const saveSettings = (s: Settings) => write(K.settings, s);
+
+export function loadRun(): RunState | null {
+  const r = read<RunState>(K.run);
+  if (!r || r.version !== 1) return null;
+  return r;
+}
+export const saveRun = (r: RunState) => write(K.run, r);
+export const clearRun = () => { try { localStorage.removeItem(K.run); } catch { /* 무시 */ } };
+export const clearStats = () => { try { localStorage.removeItem(K.stats); } catch { /* 무시 */ } };

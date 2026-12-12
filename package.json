@@ -1,0 +1,23 @@
+{
+  "name": "nojatdon",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "bot": "tsx tools/bot/run.ts",
+    "e2e": "node tests/e2e/flow.mjs"
+  },
+  "devDependencies": {
+    "@fontsource/gowun-dodum": "^5.3.1",
+    "@fontsource/song-myung": "^5.3.2",
+    "@types/node": "^26.6.12",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vite": "^6.4.6",
+    "vitest": "^5.1.2"
+  }
+}
