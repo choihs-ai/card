@@ -260,6 +260,18 @@ describe('주막 주인 훈수', () => {
     expect(JSON.stringify(r)).toBe(before);
   });
 
+  it('맹세를 지키는 중이면 지키는 손 중에서 훈수한다', () => {
+    // 첫 심판에 원페어 맹세가 나오는 시드를 찾는다
+    let seed = '';
+    for (let i = 0; i < 200 && !seed; i++) if (oathOffers('ADV' + i, 1, 0).includes('pair')) seed = 'ADV' + i;
+    const r = newRun(seed); startBlind(r, 'pair');
+    // 하트 다섯 장(플러시)과 K 한 쌍: 플러시가 더 세지만 맹세(원페어)를 깬다
+    setHand(r, [['H', 14], ['H', 12], ['H', 9], ['H', 6], ['H', 3], ['S', 13], ['D', 13], ['C', 2]]);
+    const best = bestPlay(r)!;
+    expect(best.type).not.toBe('flush');
+    expect(best.cards.filter(c => c.rank === 13).length).toBe(2);
+  });
+
   it('뒷면 카드는 셈에서 뺀다', () => {
     const r = newRun('ADVICE02'); startBlind(r);
     setHand(r, [['S', 13], ['H', 13], ['D', 13], ['C', 9], ['S', 7], ['H', 5], ['D', 4], ['C', 2]]);

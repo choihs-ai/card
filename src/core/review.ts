@@ -3,6 +3,7 @@
 import type { Card, HandType } from './types';
 import { MAX_SELECT } from './balance';
 import { canPlay, cardById, previewScore, type RunState } from './run';
+import { containsType } from './oath';
 
 export interface BestPlay { cards: Card[]; score: number; type: HandType }
 export interface Miss {
@@ -21,15 +22,21 @@ const MISS_RATIO = 1.5;
 const MISS_GAP = 30;
 
 // 앞면 카드만으로 낼 수 있는 가장 센 손. 뒷면 카드는 플레이어가 몰랐으니 셈에서 뺀다.
+// 맹세를 지키는 중이면 지키는 손 중에서 고른다 (지킬 손이 없을 때만 전부).
 export function bestPlay(r: RunState): BestPlay | null {
   const open = r.hand.filter(id => !r.faceDown.includes(id));
-  let best: { ids: number[]; score: number; type: HandType } | null = null;
+  const oath = r.oath?.kept ? r.oath.type : null;
+  type Found = { ids: number[]; score: number; type: HandType };
+  let best: Found | null = null;
+  let keep: Found | null = null;
   for (let mask = 1; mask < 1 << open.length; mask++) {
     const ids = open.filter((_, i) => mask & (1 << i));
     if (ids.length > MAX_SELECT || canPlay(r, ids)) continue;
     const res = previewScore(r, ids);
     if (!best || res.score > best.score) best = { ids, score: res.score, type: res.type };
+    if (oath && containsType(res.type, oath) && (!keep || res.score > keep.score)) keep = { ids, score: res.score, type: res.type };
   }
+  if (keep) best = keep;
   if (!best) return null;
   const ids = best.ids;
   return { cards: r.hand.filter(id => ids.includes(id)).map(id => ({ ...cardById(r, id) })), score: best.score, type: best.type };
