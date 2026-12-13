@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
-  newRun, startBlind, play, discard, leaveShop, buyItem, reroll, interestCap, handCards, useConsumable, buyPack, pickPack, upcomingBoss, cardById,
+  newRun, startBlind, play, discard, leaveShop, buyItem, reroll, interestCap, handCards, useConsumable, buyPack, pickPack, upcomingBoss, cardById, canPeek, peekTop,
 } from '../../src/core/run';
 import { newJoker } from '../../src/core/jokers';
-import { targetFor } from '../../src/core/balance';
+import { roundTarget, targetFor } from '../../src/core/balance';
 import { bestPlay, currentReview, notePlay } from '../../src/core/review';
 import { adviceLine, iga } from '../../src/ui/advice';
-import type { Card } from '../../src/core/types';
+import type { Card, HandType } from '../../src/core/types';
+import { OATH_BREAK, OATH_BY_TYPE, oathOffers } from '../../src/core/oath';
+import { dailySeed, kstDate, normalizeSeed } from '../../src/core/rng';
 
 describe('판 흐름', () => {
   it('새 판은 52장, 4냥, 손패 8장', () => {
@@ -300,5 +302,104 @@ describe('주막 주인 훈수', () => {
     expect(line).toContain('♠K\u00a0♥K\u00a0♦K');
     expect(line).toContain('180');
     expect(adviceLine(null, false, 0)).toBeNull();
+  });
+});
+
+describe('업경 앞 맹세', () => {
+  const setHand = (r: ReturnType<typeof newRun>, want: [Card['suit'], Card['rank']][]) => {
+    r.hand.forEach((id, i) => { const c = cardById(r, id); c.suit = want[i][0]; c.rank = want[i][1]; delete c.enh; });
+  };
+  // 첫 심판에 원페어 맹세가 나오는 시드
+  const seedWith = (t: HandType) => {
+    for (let i = 0; i < 200; i++) if (oathOffers('OATH' + i, 1, 0).includes(t)) return 'OATH' + i;
+    throw new Error('no seed');
+  };
+  const PAIRY: [Card['suit'], Card['rank']][] = [['S', 13], ['H', 13], ['D', 9], ['C', 8], ['S', 7], ['H', 5], ['D', 4], ['C', 2]];
+
+  it('맹세 후보는 시드로 정해진 서로 다른 족보 3개', () => {
+    const a = oathOffers('SEEDAAAA', 3, 1);
+    expect(a).toEqual(oathOffers('SEEDAAAA', 3, 1));
+    expect(new Set(a).size).toBe(3);
+    for (const t of a) expect(OATH_BY_TYPE[t]).toBeTruthy();
+  });
+
+  it('후보에 없는 족보로는 맹세할 수 없다', () => {
+    const seed = seedWith('pair');
+    const missing = (['pair', 'twopair', 'three', 'straight', 'flush', 'full'] as HandType[]).find(t => !oathOffers(seed, 1, 0).includes(t))!;
+    const r = newRun(seed); startBlind(r, missing);
+    expect(r.oath).toBeNull();
+  });
+
+  it('맹세한 족보가 들어간 손은 덕이 곱해진다', () => {
+    const seed = seedWith('pair');
+    const plain = newRun(seed); startBlind(plain); setHand(plain, PAIRY); plain.target = 1e9;
+    const sworn = newRun(seed); startBlind(sworn, 'pair'); setHand(sworn, PAIRY); sworn.target = 1e9;
+    const a = play(plain, plain.hand.slice(0, 2));
+    const b = play(sworn, sworn.hand.slice(0, 2));
+    expect(a.result.type).toBe('pair');
+    expect(b.result.score).toBe(Math.floor(a.result.score * 1.5));
+    expect(b.result.steps[b.result.steps.length - 1]).toMatchObject({ source: 'oath', kind: 'multx', value: 1.5 });
+    expect(b.oathBroken).toBe(false);
+    expect(sworn.oath?.kept).toBe(true);
+  });
+
+  it('다른 손을 내면 맹세가 깨지고 업보가 1.25배, 그 뒤로는 곱하지 않는다', () => {
+    const seed = seedWith('pair');
+    const r = newRun(seed); startBlind(r, 'pair'); setHand(r, PAIRY);
+    const t0 = r.target;
+    const out = play(r, [r.hand[7]]);
+    expect(out.result.type).toBe('high');
+    expect(out.oathBroken).toBe(true);
+    expect(r.oath?.kept).toBe(false);
+    expect(r.target).toBe(roundTarget(t0 * OATH_BREAK));
+    const out2 = play(r, r.hand.slice(0, 2));
+    expect(out2.oathBroken).toBe(false);
+    expect(out2.result.steps.some(s => s.source === 'oath')).toBe(false);
+  });
+
+  it('맹세를 지킨 채 통과하면 정산에 노잣돈이 붙는다', () => {
+    const seed = seedWith('pair');
+    const r = newRun(seed); startBlind(r, 'pair'); setHand(r, PAIRY);
+    r.target = 1;
+    const out = play(r, r.hand.slice(0, 2));
+    expect(out.cleared).toBe(true);
+    const line = r.lastSettle.find(l => l.label.startsWith('맹세를 지켰다'));
+    expect(line?.amount).toBe(1);
+  });
+});
+
+describe('업경 들여다보기', () => {
+  it('1냥을 내고 덱 위 3장을 받을 순서대로 본다. 다음에 뽑으면 지워진다', () => {
+    const r = newRun('PEEKSEED'); startBlind(r);
+    r.money = 5;
+    expect(canPeek(r)).toBeNull();
+    const top = r.draw.slice(0, 3);
+    expect(peekTop(r)).toEqual(top);
+    expect(r.money).toBe(4);
+    expect(canPeek(r)).toBe('이미 비춰 봤다');
+    discard(r, r.hand.slice(0, 2));
+    expect(r.hand.includes(top[0]) && r.hand.includes(top[1])).toBe(true);
+    expect(r.peek).toBeNull();
+    expect(canPeek(r)).toBeNull();
+  });
+
+  it('노잣돈이 없으면 못 본다', () => {
+    const r = newRun('PEEKSEED'); startBlind(r);
+    r.money = 0;
+    expect(canPeek(r)).toBe('노잣돈이 모자란다');
+    expect(() => peekTop(r)).toThrow();
+  });
+});
+
+describe('오늘의 심판', () => {
+  it('한국 시간 날짜로 시드가 정해진다', () => {
+    // 2026-12-13 15:30 UTC = 12-14 00:30 KST
+    expect(kstDate(Date.UTC(2026, 11, 13, 15, 30))).toBe('2026-12-14');
+    expect(kstDate(Date.UTC(2026, 11, 13, 14, 59))).toBe('2026-12-13');
+    const a = dailySeed('2026-12-14');
+    expect(a).toBe(dailySeed('2026-12-14'));
+    expect(a).not.toBe(dailySeed('2026-12-15'));
+    expect(normalizeSeed(a)).toBe(a);
+    expect(a.length).toBe(8);
   });
 });

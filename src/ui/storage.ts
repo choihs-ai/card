@@ -10,6 +10,8 @@ export interface Stats {
   seenGhosts: JokerId[];
   seenScenes: string[];
   revealSeen: boolean;
+  // 오늘의 심판 기록: 가장 멀리 간 재 (9 = 환생)
+  daily?: { date: string; seed: string; best: number; tries: number };
 }
 
 export interface Settings {

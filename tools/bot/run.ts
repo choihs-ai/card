@@ -25,5 +25,7 @@ for (const kind of kinds.length ? kinds : ['simple', 'smart'] as BotKind[]) {
   console.log('낸 족보 비율:', HAND_TYPES.map(h => `${HAND_NAME[h]} ${((totals[h] / all) * 100).toFixed(1)}%`).join(', '));
   const bests = results.map(r => r.bestHand).sort((a, b) => a - b);
   console.log(`최고 한 손 중앙값 ${bests[Math.floor(n / 2)]}, 최대 ${bests[n - 1]}`);
+  const oaths = results.reduce((a, x) => a + x.oaths, 0);
+  if (oaths) console.log(`맹세 ${oaths}번, 지키고 통과 ${results.reduce((a, x) => a + x.oathsKept, 0)}번 (판당 ${(oaths / n).toFixed(1)}번)`);
   if (errors.length) console.log('오류 예시:', errors.slice(0, 5).map(e => `${e.seed}: ${e.error}`).join('\n  '));
 }

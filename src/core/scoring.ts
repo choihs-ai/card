@@ -4,12 +4,13 @@ import { rankChips } from './cards';
 import { evaluateHand, type HandRules } from './hands';
 import { countEffect, effective, type Emit, type GhostRule, type ScoreCtx } from './jokers';
 import { isDebuffed, type ActiveBoss } from './bosses';
+import { containsType } from './oath';
 
 // again: 창귀가 맨 왼쪽 카드를 한 번 더 셀 때, disguise: 탈 귀신이 맨 오른쪽 카드를 둔갑시킬 때
 export type StepKind = 'base' | 'chips+' | 'mult+' | 'multx' | 'coin' | 'debuffed' | 'blocked' | 'again' | 'disguise';
 
 export interface ScoreStep {
-  source: 'hand' | 'card' | 'held' | 'ghost' | 'oldman';
+  source: 'hand' | 'card' | 'held' | 'ghost' | 'oldman' | 'oath';
   // card: 낸 카드 인덱스, held: 손패 인덱스, ghost: 귀신 칸 인덱스
   index: number;
   kind: StepKind;
@@ -32,6 +33,8 @@ export interface ScoreInput {
   deckSize: number;
   oldMan: boolean;
   rand: () => number;
+  // 지키고 있는 맹세 (깨졌거나 안 했으면 없음)
+  oath?: { type: HandType; mult: number } | null;
 }
 
 export interface ScoreResult {
@@ -163,6 +166,8 @@ export function scoreHand(inp: ScoreInput): ScoreResult {
   });
 
   if (inp.oldMan) makeEmit('oldman', inp.jokers.length).xmult(OLD_MAN_X);
+  // 맹세한 족보가 들어간 손: 맨 마지막에 덕을 곱한다
+  if (inp.oath && containsType(ev.type, inp.oath.type)) makeEmit('oath', 0).xmult(inp.oath.mult);
 
   result.chips = chips;
   result.mult = mult;

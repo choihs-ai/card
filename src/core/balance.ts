@@ -26,9 +26,11 @@ export const ANTE_BASE = [300, 650, 1300, 2400, 4000, 6500, 10000, 15000];
 export const BLIND_MULT = [1, 1.5, 2];
 export const BLIND_REWARD = [3, 4, 5];
 
+// 1,000 이상은 100 단위, 그 아래는 50 단위로 반올림
+export const roundTarget = (raw: number) => (raw >= 1000 ? Math.round(raw / 100) * 100 : Math.round(raw / 50) * 50);
+
 export function targetFor(ante: number, blind: number): number {
-  const raw = ANTE_BASE[ante - 1] * BLIND_MULT[blind];
-  return raw >= 1000 ? Math.round(raw / 100) * 100 : Math.round(raw / 50) * 50;
+  return roundTarget(ANTE_BASE[ante - 1] * BLIND_MULT[blind]);
 }
 
 export const INTEREST_PER = 5;

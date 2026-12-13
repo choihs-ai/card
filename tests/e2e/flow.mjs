@@ -348,6 +348,83 @@ try {
     check('이어하기 흐름 콘솔 오류 없음', errors.length === 0, errors.slice(0, 3).join(' | '));
     await ctx.close();
   }
+
+  // 업경 앞 맹세: 고르기 → 경고 → 깨면 업보 1.25배
+  {
+    const ctx = await browser.newContext({ ...devices['iPhone 8'], deviceScaleFactor: 1 });
+    const page = await ctx.newPage();
+    const errors = [];
+    page.on('pageerror', e => errors.push(String(e)));
+    await page.goto(BASE);
+    await page.getByRole('button', { name: '시드로 시작' }).tap();
+    await page.locator('.seed-input').fill('MAENGSED');
+    await page.getByRole('button', { name: '시작', exact: true }).tap();
+    await page.waitForSelector('.scene');
+    await page.locator('.scene-skip').tap();
+    await page.waitForSelector('.oath-box');
+    const opts = await page.$$eval('.oath-opt b', e => e.map(x => x.textContent).join(','));
+    check('맹세 후보 3개 (시드로 정해짐)', opts === '원페어,플러시,풀하우스', opts);
+    const optSmall = await page.$$eval('.oath-opt', e => e.filter(x => x.getBoundingClientRect().height < 44).length);
+    check('맹세 단추 44px 이상', optSmall === 0, String(optSmall));
+    await page.locator('.oath-opt', { hasText: '원페어' }).tap();
+    await page.getByRole('button', { name: '심판 받기' }).tap();
+    await page.waitForSelector('.game');
+    const oath = await page.evaluate(() => window.__app.run.oath);
+    check('맹세하고 심판에 들어간다', oath?.type === 'pair' && oath.kept === true, JSON.stringify(oath));
+    await page.evaluate(() => {
+      const r = window.__app.run;
+      const want = [['S', 13], ['H', 13], ['D', 9], ['C', 8], ['S', 7], ['H', 5], ['D', 4], ['C', 2]];
+      r.hand.forEach((id, i) => { const c = r.deck.find(c => c.id === id); c.suit = want[i][0]; c.rank = want[i][1]; delete c.enh; });
+      r.target = 5000;
+      window.__app.save();
+    });
+    await page.reload();
+    await page.getByRole('button', { name: '이어하기' }).tap();
+    await page.waitForSelector('.game');
+    await page.waitForTimeout(900);
+    await page.locator('.table .card').nth(7).tap();
+    await page.waitForTimeout(200);
+    const warn = await page.$eval('.oath-tag', e => e.classList.contains('warn'));
+    check('맹세를 깨는 카드를 고르면 미리 경고', warn);
+    await page.locator('.btn.play').tap();
+    await page.waitForFunction(() => !document.querySelector('.game.busy'), null, { timeout: 15000 });
+    const after = await page.evaluate(() => ({ t: window.__app.run.target, kept: window.__app.run.oath.kept }));
+    check('맹세를 깨면 업보 1.25배', after.t === 6300 && after.kept === false, JSON.stringify(after));
+    const broken = await page.$eval('.oath-tag', e => e.classList.contains('broken'));
+    check('깨진 맹세 표시', broken);
+    // 업경 들여다보기: 덱 보기 창에서 1냥 내고 덱 위 3장
+    const m0 = await page.evaluate(() => window.__app.run.money);
+    const top = await page.evaluate(() => window.__app.run.draw.slice(0, 3).join(','));
+    await page.locator('.deck-btn').tap();
+    await page.locator('.peek-btn').tap();
+    await page.waitForSelector('.peek-cards');
+    const peek = await page.evaluate(() => ({ m: window.__app.run.money, p: (window.__app.run.peek ?? []).join(',') }));
+    const shown = await page.$$eval('.peek-cards .mini-card', e => e.length);
+    check('업경 들여다보기: 1냥에 덱 위 3장', peek.m === m0 - 1 && peek.p === top && shown === 3, `${m0}→${peek.m}, ${shown}장`);
+    await page.getByRole('button', { name: '닫기' }).tap();
+    // 오늘의 심판: 메뉴에서 시작 → 지면 오늘 기록이 남는다
+    await page.goto(BASE);
+    await page.locator('.btn.daily').tap();
+    await page.getByRole('button', { name: '받기' }).tap();
+    await page.waitForSelector('.scene');
+    const daily = await page.evaluate(() => ({ seed: window.__app.run.seed, daily: window.__app.run.daily }));
+    check('오늘의 심판은 날짜 시드로 시작', /^[A-Z2-9]{8}$/.test(daily.seed) && /^\d{4}-\d{2}-\d{2}$/.test(daily.daily ?? ''), JSON.stringify(daily));
+    await page.locator('.scene-skip').tap();
+    await page.getByRole('button', { name: '심판 받기' }).tap();
+    await page.waitForSelector('.game');
+    await page.waitForTimeout(900);
+    await page.evaluate(() => { window.__app.run.handsLeft = 1; window.__app.run.target = 1e9; });
+    await page.locator('.table .card').first().tap();
+    await page.locator('.btn.play').tap();
+    await page.waitForSelector('.scene', { timeout: 20000 });
+    await page.locator('.scene-skip').tap();
+    await page.waitForSelector('.verdict');
+    await page.getByRole('button', { name: '메인으로' }).tap();
+    const sub = await page.$eval('.btn.daily small', e => e.textContent);
+    check('오늘의 심판 기록이 메뉴에 남는다', sub.includes('오늘 1번') && sub.includes('초재'), sub);
+    check('맹세 흐름 콘솔 오류 없음', errors.length === 0, errors.slice(0, 3).join(' | '));
+    await ctx.close();
+  }
 } catch (e) {
   check('흐름 끝까지', false, String(e).slice(0, 400));
   for (const c of browser.contexts()) for (const p of c.pages()) await p.screenshot({ path: SHOTS + 'fail.png' }).catch(() => {});

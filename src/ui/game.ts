@@ -2,10 +2,11 @@ import type { App } from './app';
 import type { Card, JokerInst } from '../core/types';
 import {
   canDiscard, canPlay, cardById, discard, oldManActive, play, reorderHand, reorderJokers,
-  setSort, sellJoker, useConsumable, canUseConsumable, type PlayOutcome, type SettleLine,
+  setSort, sellJoker, useConsumable, canUseConsumable, canPeek, peekTop, PEEK_COST, type PlayOutcome, type SettleLine,
 } from '../core/run';
 import { baseFor, handTypeFor, type ScoreStep } from '../core/scoring';
 import { bestPlay, notePlay } from '../core/review';
+import { OATH_BREAK, containsType } from '../core/oath';
 import { isDebuffed, BOSS_BY_ID, RULE_TEXT } from '../core/bosses';
 import { JOKER_BY_ID, sellPrice } from '../core/jokers';
 import { HAND_NAME, consumableDesc, consumableName } from '../core/consumables';
@@ -130,6 +131,8 @@ export function renderGame(app: App) {
   const slipEdge = h('div', { class: 'slip-edge' });
   const slip = h('div', { class: 'slip' }, slipInk, slipBurn, slipEdge);
   const judge = h('div', { class: 'judge', 'aria-hidden': 'true' });
+  // 업경 앞 맹세: 지키는 중 / 이 손이면 깨짐 / 깨짐
+  const oathTag = h('div', { class: 'oath-tag' });
   const ghosts = ghostRow(app, true, { showOldMan: oldManActive(r), onChange: () => refreshPreview() });
   const handName = h('div', { class: 'hand-name' }, '');
   const chipsEl = h('div', { class: 'chips' }, '0');
@@ -140,10 +143,25 @@ export function renderGame(app: App) {
     itemsEl,
   );
   const firstTime = r.ante === 1 && r.blind === 0 && r.stats.hands === 0 && r.handsLeft === 4;
-  const playzone = h('div', { class: 'playzone' }, judge, h('div', { class: 'pz-result' }), h('div', { class: 'pz-ratio' }),
+  const playzone = h('div', { class: 'playzone' }, judge, oathTag, h('div', { class: 'pz-result' }), h('div', { class: 'pz-ratio' }),
     firstTime ? h('div', { class: 'pz-hint' }, '카드를 눌러 5장까지 고른다.\n옆으로 끌면 순서가 바뀐다.\n공덕은 왼쪽 카드부터, 귀신도 왼쪽부터 센다.') : null);
   const bossbar = r.boss ? h('div', { class: 'bossbar' }, `${BOSS_BY_ID[r.boss.id].name} · ${r.boss.rules.map(x => x === 'byeonseong' && r.boss!.suit ? `${{ S: '♠', H: '♥', D: '♦', C: '♣' }[r.boss!.suit]} 무효` : RULE_TEXT[x]).join(' + ')}`) : null;
-  const deckBtn = h('button', { class: 'deck-btn', onclick: () => { sound.play('ui-tap'); openDeckView(r.deck, r.draw); } });
+  const deckBtn = h('button', { class: 'deck-btn', 'aria-label': '덱 보기', onclick: () => { sound.play('ui-tap'); showDeck(); } });
+  function showDeck() {
+    openDeckView(r.deck, r.draw, {
+      cost: PEEK_COST,
+      seen: r.peek?.map(id => cardById(r, id)) ?? null,
+      error: busy ? '셈하는 중' : canPeek(r),
+      buy: () => {
+        if (busy || canPeek(r)) return null;
+        const ids = peekTop(r);
+        app.save();
+        sound.play('coin');
+        refreshPreview();
+        return ids.map(id => cardById(r, id));
+      },
+    });
+  }
   const handzone = h('div', { class: 'handzone' });
   const sortRank = h('button', { class: 'btn small', onclick: () => doSort('rank') }, '숫자순');
   const sortSuit = h('button', { class: 'btn small', onclick: () => doSort('suit') }, '무늬순');
@@ -386,14 +404,29 @@ export function renderGame(app: App) {
   }
 
   // ----- 상태 표시 -----
+  function drawOath(warn = false) {
+    const o = r.oath;
+    oathTag.hidden = !o;
+    if (!o) return;
+    oathTag.classList.toggle('warn', o.kept && warn);
+    oathTag.classList.toggle('broken', !o.kept);
+    oathTag.replaceChildren(
+      h('span', { class: 'oath-k' }, '맹세'),
+      h('b', {}, HAND_NAME[o.type]),
+      h('span', { class: 'oath-v' }, !o.kept ? '깨짐' : warn ? '이 손이면 깨진다' : `덕 ×${o.mult}`),
+    );
+  }
+
   function refreshPreview() {
     const ids = r.hand.filter(id => selected.includes(id));
     if (ids.length === 0) {
       handName.textContent = '';
       chipsEl.textContent = '0';
       multEl.textContent = '0';
+      drawOath();
     } else {
       const type = handTypeFor(ids.map(id => cardById(r, id)), r.jokers);
+      drawOath(!!r.oath?.kept && !containsType(type, r.oath.type));
       const lv = r.levels[type];
       const base = baseFor(type, lv, r.boss);
       handName.textContent = `${HAND_NAME[type]} Lv.${lv}`;
@@ -469,7 +502,7 @@ export function renderGame(app: App) {
       sub: `${ANTE_NAME[r.ante - 1]} · 시드 ${r.seed}`,
       body: [h('p', { class: 'muted' }, '진행은 행동할 때마다 저장된다.')],
       actions: [
-        { label: '덱 보기', onClick: () => openDeckView(r.deck, r.draw) },
+        { label: '덱 보기', onClick: () => showDeck() },
         { label: '족보 표', onClick: () => openHandTable() },
         { label: '설정', onClick: () => renderSettings(app, () => renderGame(app)) },
         { label: '메인으로', onClick: () => app.goMenu() },
@@ -521,6 +554,20 @@ export function renderGame(app: App) {
   async function animateScore(out: PlayOutcome, heldIds: number[], scoreBefore: number) {
     const res = out.result;
     handName.textContent = `${HAND_NAME[res.type]} Lv.${res.level}`;
+    if (out.oathBroken) {
+      // 맹세를 어긴 손: 셈하기 전에 업보부터 늘어난다
+      drawOath();
+      oathTag.classList.remove('crack');
+      void oathTag.offsetWidth;
+      oathTag.classList.add('crack');
+      sound.play('flame-out');
+      sound.play('stamp', { semitone: -9, gain: 0.9 });
+      const t = rel(slip);
+      popup(root, t.x + t.w / 2, t.y + t.h + 2, `맹세 깨짐 · 업보 ×${OATH_BREAK}`, 'red down');
+      setSlip(scoreBefore);
+      setJudge('smug');
+      await sleep(900 / speed());
+    }
     let semis = 0;
     const steps = res.steps;
     const ghostEls = [...ghosts.querySelectorAll<HTMLElement>('.ghost:not(.empty)')];
@@ -588,11 +635,11 @@ export function renderGame(app: App) {
         void target.offsetWidth;
         target.classList.add('bump');
       }
-      const label = s.kind === 'chips+' ? `+${s.value}` : s.kind === 'mult+' ? `+${s.value} 덕` : s.kind === 'multx' ? `×${fmtMult(s.value)}` : s.kind === 'coin' ? `+${s.value}냥` : '무효';
+      const label = s.kind === 'chips+' ? `+${s.value}` : s.kind === 'mult+' ? `+${s.value} 덕` : s.kind === 'multx' ? `${s.source === 'oath' ? '맹세 ' : ''}×${fmtMult(s.value)}` : s.kind === 'coin' ? `+${s.value}냥` : '무효';
       const cls = s.kind === 'chips+' ? 'chips' : s.kind === 'coin' ? 'coin' : s.kind === 'debuffed' ? 'dead' : s.kind === 'multx' ? `mult x${Math.min(xLevel, 4)}` : 'mult';
       if (target) {
         const t = rel(target);
-        const below = s.source === 'ghost' || s.source === 'oldman';
+        const below = s.source === 'ghost' || s.source === 'oldman' || s.source === 'oath';
         popup(root, t.x + t.w / 2, below ? t.y + t.h + 2 : t.y - 4, label, cls + (below ? ' down' : ''));
       }
       chipsEl.textContent = String(s.chips);
@@ -680,6 +727,7 @@ export function renderGame(app: App) {
     if (s.source === 'held') return els.get(heldIds[s.index]) ?? null;
     if (s.source === 'ghost') return ghostEls[s.index] ?? null;
     if (s.source === 'oldman') return ghosts.querySelector('.oldman');
+    if (s.source === 'oath') return oathTag;
     return null;
   }
 

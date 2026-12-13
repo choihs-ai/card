@@ -110,7 +110,24 @@ export function popup(root: HTMLElement, x: number, y: number, text: string, cls
 }
 
 // ---------- 덱 보기 ----------
-export function openDeckView(deck: Card[], remainingIds: number[] | null) {
+// 업경 들여다보기: 덱 보기 창 맨 위에 붙는다 (심판 중에만)
+export interface PeekOpt { cost: number; seen: Card[] | null; error: string | null; buy: () => Card[] | null }
+
+function peekBox(p: PeekOpt): HTMLElement {
+  const box = h('div', { class: 'peek-box' });
+  const show = (cards: Card[]) => box.replaceChildren(
+    h('div', { class: 'peek-head' }, '업경에 비친 덱 위 카드 (받을 순서대로)'),
+    h('div', { class: 'peek-cards' }, ...cards.map(c => h('div', { class: 'mini-card', html: cardFaceSvg(c) }))),
+  );
+  if (p.seen) show(p.seen);
+  else box.replaceChildren(h('button', { class: 'btn peek-btn', disabled: !!p.error, onclick: () => {
+    const cards = p.buy();
+    if (cards) show(cards);
+  } }, `업경 들여다보기 · ${p.cost}냥`, h('small', {}, p.error ?? '다음에 받을 카드 3장을 미리 본다')));
+  return box;
+}
+
+export function openDeckView(deck: Card[], remainingIds: number[] | null, peek?: PeekOpt) {
   const remaining = remainingIds ? new Set(remainingIds) : null;
   let showAll = remaining === null;
   const grid = h('div', { class: 'deck-grid' });
@@ -143,7 +160,7 @@ export function openDeckView(deck: Card[], remainingIds: number[] | null) {
   const enhCount = deck.filter(c => c.enh).length;
   openSheet({
     title: '덱 보기',
-    body: [tabs, grid, enhCount ? h('p', { class: 'muted' }, `붉은 밑줄은 강화가 붙은 카드 (${enhCount}장)`) : ''],
+    body: [peek ? peekBox(peek) : '', tabs, grid, enhCount ? h('p', { class: 'muted' }, `붉은 밑줄은 강화가 붙은 카드 (${enhCount}장)`) : ''],
   });
 }
 

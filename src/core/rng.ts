@@ -77,6 +77,18 @@ export function randomSeed(): string {
   return s;
 }
 
+// 오늘의 심판: 한국 시간 날짜(YYYY-MM-DD)로 정해지는 시드. 같은 날이면 누구나 같은 패.
+export function kstDate(now = Date.now()): string {
+  return new Date(now + 9 * 3600 * 1000).toISOString().slice(0, 10);
+}
+
+export function dailySeed(date: string): string {
+  const g = Rng.from('nojat-daily', date);
+  let s = '';
+  for (let i = 0; i < 8; i++) s += g.pick(SEED_CHARS.split(''));
+  return s;
+}
+
 export function normalizeSeed(input: string): string | null {
   const s = input.toUpperCase().replace(/[^A-Z0-9]/g, '');
   if (s.length === 0 || s.length > 8) return null;

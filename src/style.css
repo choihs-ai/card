@@ -49,7 +49,9 @@ svg { display: block; }
 .btn:disabled { opacity: .35; }
 .btn.big { min-height: 54px; font-size: 19px; }
 .btn.small { min-height: 44px; padding: 6px 12px; font-size: 14px; }
-.btn.tiny { min-height: 30px; padding: 2px 8px; font-size: 12px; }
+.btn.tiny { min-height: 30px; padding: 2px 8px; font-size: 12px; position: relative; }
+/* 보이는 크기는 작게, 누르는 영역은 44px 이상 */
+.btn.tiny::after { content: ''; position: absolute; left: -6px; right: -6px; top: -8px; bottom: -8px; }
 .btn.ghost-btn { border-color: var(--line); }
 .deck-chip { min-width: 52px; height: 44px; padding: 0 8px; border: 1.5px solid var(--line); border-radius: 6px; background: none;
   color: var(--paper); font-size: 14px; white-space: nowrap; }
@@ -413,3 +415,44 @@ svg { display: block; }
 @media (prefers-reduced-motion: reduce) {
   .lantern { animation: none; }
 }
+
+/* ---------- 업경 앞 맹세 ---------- */
+.oath-box { border: 1.5px dashed var(--red); border-radius: 8px; padding: 10px; background: var(--ink2); }
+.oath-head { font-family: var(--serif); font-size: 15px; color: var(--paper); margin-bottom: 8px; }
+.oath-opts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.oath-opt { min-height: 52px; border: 1.5px solid var(--line); border-radius: 6px; background: none; color: var(--paper);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 4px 2px; }
+.oath-opt b { font-family: var(--serif); font-size: 15px; font-weight: normal; }
+.oath-opt span { font-size: 12px; color: var(--paper-dim); }
+.oath-opt.on { background: var(--red); border-color: var(--red); color: var(--paper2); }
+.oath-opt.on span { color: var(--paper2); }
+.oath-rule { margin: 8px 0 0; font-size: 12.5px; line-height: 1.45; color: var(--paper-dim); word-break: keep-all; }
+
+.oath-tag { position: absolute; left: 6px; top: 6px; z-index: 2; display: flex; align-items: center; gap: 6px; padding: 4px 8px;
+  border: 1.5px solid var(--red); border-radius: 4px; background: rgba(28, 26, 23, .88); color: var(--paper); font-size: 13px;
+  pointer-events: none; white-space: nowrap; }
+.oath-tag[hidden] { display: none; }
+.oath-tag .oath-k { background: var(--red); color: var(--paper2); font-size: 11px; padding: 1px 5px; border-radius: 3px; }
+.oath-tag b { font-family: var(--serif); font-weight: normal; font-size: 14px; }
+.oath-tag .oath-v { color: var(--paper-dim); }
+.oath-tag.warn { border-color: var(--paper); background: var(--red-dark); }
+.oath-tag.warn .oath-v { color: var(--paper2); }
+.oath-tag.broken { border-style: dashed; opacity: .6; }
+.oath-tag.broken b { text-decoration: line-through; }
+.oath-tag.crack { animation: crack .5s ease-out; }
+@keyframes crack { 0% { transform: scale(1.25) rotate(-4deg); } 30% { transform: translateX(-4px) rotate(3deg); }
+  60% { transform: translateX(3px) rotate(-2deg); } 100% { transform: none; } }
+
+/* ---------- 업경 들여다보기 (덱 보기 창 위) ---------- */
+.peek-box { margin: 0 0 12px; }
+.peek-btn { width: 100%; min-height: 52px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
+.peek-btn small { font-size: 12px; opacity: .8; }
+.peek-head { font-size: 13px; color: #6B5A34; margin-bottom: 6px; }
+.peek-cards { display: flex; gap: 8px; }
+.peek-cards .mini-card { width: 52px; }
+.sheet-panel .peek-btn { border-color: var(--red); background: var(--red); color: var(--paper2); }
+.sheet-panel .peek-btn:disabled { background: none; border-color: rgba(28,26,23,.3); color: #7A6A44; }
+
+.btn.daily { flex-direction: column; gap: 0; }
+.btn.daily small { font-size: 12px; }
+.v-daily { margin: -8px 0 12px; font-size: 13px; color: #6B5A34; }

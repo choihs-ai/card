@@ -7,8 +7,11 @@ import { upcomingBoss, suitName } from '../core/run';
 import { JOKERS, JOKER_BY_ID } from '../core/jokers';
 import { HAND_NAME } from '../core/consumables';
 import { currentReview } from '../core/review';
-import { missSummary } from './advice';
+import { OATH_BREAK, OATH_BY_TYPE, oathOffers } from '../core/oath';
+import type { HandType } from '../core/types';
+import { iga, missSummary } from './advice';
 import { HAND_TYPES } from '../core/types';
+import { dailySeed, kstDate } from '../core/rng';
 import { kingSvg } from '../art/figures';
 import { ghostSvg } from '../art/ghosts';
 import { cardFaceSvg } from '../art/cards';
@@ -39,6 +42,7 @@ export function renderMenu(app: App) {
         if (saved && !(await confirmDialog('진행 중인 판을 버리고 새로 시작할까?', '새로 시작'))) return;
         void app.startRun();
       }, 'btn' + (saved ? '' : ' primary big')),
+      dailyBtn(app, saved),
       btn('시드로 시작', async () => {
         const seed = await promptSeed();
         if (seed) void app.startRun(seed);
@@ -52,6 +56,20 @@ export function renderMenu(app: App) {
     void toast('귀신 개편으로 진행 중이던 판은 정리했다');
     markOldRunNoticed();
   }
+}
+
+// 오늘의 심판: 같은 날이면 누구나 같은 패. 오늘 가장 멀리 간 곳을 보여 준다.
+function dailyBtn(app: App, saved: boolean): HTMLButtonElement {
+  const today = kstDate();
+  const seed = dailySeed(today);
+  const d = app.stats.daily?.date === today ? app.stats.daily : null;
+  const [, m, dd] = today.split('-').map(Number);
+  const sub = d ? `오늘 ${d.tries}번 · 최고 ${d.best >= 9 ? '환생' : ANTE_NAME[d.best - 1]}` : `${m}월 ${dd}일 · 누구나 같은 패`;
+  return h('button', { class: 'btn daily', onclick: async () => {
+    tap();
+    if (saved && !(await confirmDialog('진행 중인 판을 버리고 오늘의 심판을 받을까?', '받기'))) return;
+    void app.startRun(seed, today);
+  } }, '오늘의 심판', h('small', {}, sub));
 }
 
 // ---------- 심판 선택 ----------
@@ -73,9 +91,38 @@ export function renderBlind(app: App) {
         h('div', { class: 'blind-reward' }, `통과하면 노잣돈 ${BLIND_REWARD[b]}냥`),
       ),
       state === 'done' ? h('div', { class: 'stamp' }, '통과') : null,
-      state === 'now' ? btn('심판 받기', () => void app.beginBlind(), 'btn primary') : null,
+      state === 'now' ? btn('심판 받기', () => void app.beginBlind(oath), 'btn primary') : null,
     );
   });
+  // 업경 앞 맹세: 지금 받을 심판 바로 밑에 붙인다
+  let oath: HandType | null = null;
+  const offers = oathOffers(r.seed, r.ante, r.blind);
+  const oathNote = h('p', { class: 'oath-rule' });
+  const oathBtns = offers.map(t => {
+    const d = OATH_BY_TYPE[t]!;
+    const b = h('button', { class: 'oath-opt', 'aria-pressed': 'false', onclick: () => {
+      oath = oath === t ? null : t;
+      sound.play(oath ? 'stamp' : 'ui-tap', { gain: 0.6 });
+      drawOath();
+    } }, h('b', {}, HAND_NAME[t]), h('span', {}, `덕 ×${d.mult} · +${d.coins}냥`));
+    return { t, b };
+  });
+  const drawOath = () => {
+    for (const { t, b } of oathBtns) {
+      b.classList.toggle('on', oath === t);
+      b.setAttribute('aria-pressed', String(oath === t));
+    }
+    oathNote.textContent = oath
+      ? `${iga(HAND_NAME[oath])} 들어간 손만 낸다. 다른 손을 한 번이라도 내면 맹세가 깨지고 업보가 ${OATH_BREAK}배가 된다.`
+      : '맹세한 족보가 들어간 손은 덕이 곱해지고, 지킨 채로 통과하면 노잣돈을 더 받는다. 안 해도 된다.';
+  };
+  drawOath();
+  const oathBox = h('div', { class: 'oath-box' },
+    h('div', { class: 'oath-head' }, '업경 앞 맹세'),
+    h('div', { class: 'oath-opts' }, ...oathBtns.map(x => x.b)),
+    oathNote,
+  );
+  rows.splice(r.blind + 1, 0, oathBox);
   const el = h('div', { class: 'blind-screen' },
     h('div', { class: 'bs-head' },
       h('div', {}, h('div', { class: 'ante' }, ANTE_NAME[r.ante - 1]), h('div', { class: 'day' }, r.ante < 8 ? `저승 ${ANTE_DAY[r.ante - 1]}` : '환생 심판')),
@@ -101,6 +148,7 @@ export function renderResult(app: App) {
       h('div', { class: 'v-kind' }, '판 결 문'),
       h('h1', {}, res.won ? '환생' : '지옥행'),
       h('p', { class: 'v-sub' }, res.won ? '윤금례, 노인정에서 깨어남' : `${ANTE_NAME[r.ante - 1]} ${BLIND_NAME[r.blind]}에서 떨어짐`),
+      r.daily ? h('p', { class: 'v-daily' }, `오늘의 심판 · ${r.daily}`) : null,
       h('dl', {},
         h('dt', {}, '최고 한 손'), h('dd', {}, r.stats.bestHandType ? `${fmt(r.stats.bestHand)} · ${HAND_NAME[r.stats.bestHandType]}` : '없음'),
         h('dt', {}, '많이 낸 족보'), h('dd', {}, r.stats.hands ? `${HAND_NAME[mostHand]} ${r.stats.handCounts[mostHand]}번` : '없음'),

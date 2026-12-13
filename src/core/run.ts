@@ -3,7 +3,7 @@ import { ENHS, HAND_TYPES, RANKS, SUITS } from './types';
 import {
   ANTES, CONSUMABLE_PRICE, CONSUMABLE_SLOTS, DISCARDS_PER_ROUND, HAND_SIZE, HANDS_PER_ROUND,
   INTEREST_CAP, INTEREST_PER, JOKER_SLOTS, MAX_SELECT, RARITY_WEIGHT, REROLL_START,
-  SHOP_ITEM_SLOTS, SHOP_PACK_SLOTS, START_MONEY, BLIND_REWARD, targetFor,
+  SHOP_ITEM_SLOTS, SHOP_PACK_SLOTS, START_MONEY, BLIND_REWARD, roundTarget, targetFor,
 } from './balance';
 import { Rng, type RngState } from './rng';
 import { cardLabel, sortCards, standardDeck } from './cards';
@@ -12,6 +12,8 @@ import { BOSS_BY_ANTE, type ActiveBoss } from './bosses';
 import { handTypeFor, scoreHand, type ScoreResult } from './scoring';
 import { TAROTS, TAROT_BY_ID, applyTarot } from './consumables';
 import type { Review } from './review';
+import { OATH_BREAK, OATH_BY_TYPE, containsType, oathOffers, type Oath } from './oath';
+import { HAND_NAME } from './consumables';
 
 export type Phase = 'blind' | 'round' | 'shop' | 'won' | 'lost';
 export type PackKind = 'cards' | 'planets' | 'tarots' | 'jokers';
@@ -46,6 +48,9 @@ export interface RunStats {
   hands: number;
   discards: number;
   boughtJokers: JokerId[];
+  // 업경 앞 맹세: 한 번 / 지키고 통과 (이전 저장에는 없을 수 있다)
+  oaths?: number;
+  oathsKept?: number;
 }
 
 export interface RunState {
@@ -53,6 +58,8 @@ export interface RunState {
   version: 2;
   seed: string;
   seeded: boolean;
+  // 오늘의 심판으로 시작한 판이면 그 날짜 (한국 시간)
+  daily?: string;
   ante: number;
   blind: number;
   phase: Phase;
@@ -80,6 +87,10 @@ export interface RunState {
   lastSettle: SettleLine[];
   // 주막 주인 훈수용 기록 (화면에서 채운다)
   review?: Review | null;
+  // 이번 심판의 맹세
+  oath?: Oath | null;
+  // 업경 들여다보기로 본 덱 위 카드 (다음에 뽑을 때까지)
+  peek?: number[] | null;
   nextId: number;
   nextUid: number;
   stats: RunStats;
@@ -148,6 +159,7 @@ function drawCards(r: RunState, rng: Rng | null) {
     drawn.push(id);
     if (r.boss?.rules.includes('facedown') && rng && rng.chance(0.25)) r.faceDown.push(id);
   }
+  if (drawn.length) r.peek = null;
   applySort(r);
   return drawn;
 }
@@ -171,11 +183,15 @@ export function reorderJokers(r: RunState, uids: number[]) {
   if (next.length === r.jokers.length) r.jokers = next;
 }
 
-export function startBlind(r: RunState): number[] {
+// oath: 업경 앞에서 맹세할 족보 (그 심판에 나온 것 중 하나, 안 하면 생략)
+export function startBlind(r: RunState, oath?: HandType | null): number[] {
   if (r.phase !== 'blind') throw new Error('startBlind: phase ' + r.phase);
   r.phase = 'round';
   r.boss = r.blind === 2 ? bossFor(r, r.ante) : null;
   r.target = targetFor(r.ante, r.blind);
+  const od = oath && oathOffers(r.seed, r.ante, r.blind).includes(oath) ? OATH_BY_TYPE[oath] : undefined;
+  r.oath = od ? { ...od, kept: true } : null;
+  if (od) r.stats.oaths = (r.stats.oaths ?? 0) + 1;
   r.handsLeft = HANDS_PER_ROUND;
   r.discardsLeft = r.boss?.rules.includes('chogang') ? 1 : DISCARDS_PER_ROUND;
   r.discardsUsed = 0;
@@ -202,8 +218,31 @@ export interface PlayOutcome {
   destroyedJokers: number[];
   // 우렁각시가 덱 밑으로 보낸 카드
   cycled: number[];
+  // 이 손으로 맹세가 깨졌다 (업보가 늘었다)
+  oathBroken: boolean;
   // 바리데기가 내기 2번을 얻어 왔다 (바리데기는 떠난다)
   saved: boolean;
+}
+
+// ---------- 업경 들여다보기: 1냥을 내고 덱 위 3장을 미리 본다 ----------
+export const PEEK_COST = 1;
+export const PEEK_COUNT = 3;
+
+export function canPeek(r: RunState): string | null {
+  if (r.phase !== 'round') return '심판 중에만 볼 수 있다';
+  if (r.peek?.length) return '이미 비춰 봤다';
+  if (r.draw.length === 0) return '덱이 비었다';
+  if (r.money < PEEK_COST) return '노잣돈이 모자란다';
+  return null;
+}
+
+// 다음에 받을 순서대로
+export function peekTop(r: RunState): number[] {
+  const err = canPeek(r);
+  if (err) throw new Error(err);
+  r.money -= PEEK_COST;
+  r.peek = r.draw.slice(0, PEEK_COUNT);
+  return r.peek;
 }
 
 export function canPlay(r: RunState, ids: number[]): string | null {
@@ -233,14 +272,14 @@ export function previewScore(r: RunState, ids: number[]): ScoreResult {
   const ev = scoreHand({
     played, held, jokers, levels: r.levels, boss: r.boss, playedTypes: r.playedTypes,
     handsLeftAfter: r.handsLeft - 1, discardsLeft: r.discardsLeft, deckSize: r.deck.length,
-    oldMan: oldManActive(r), rand: () => 0.99,
+    oldMan: oldManActive(r), rand: () => 0.99, oath: r.oath?.kept ? r.oath : null,
   });
   // 성장 귀신의 "이번 손 포함" 값을 반영해서 다시 계산
   for (const j of jokers) JOKER_BY_ID[j.id].growOnPlay?.(j, ev.type);
   return scoreHand({
     played, held, jokers, levels: r.levels, boss: r.boss, playedTypes: r.playedTypes,
     handsLeftAfter: r.handsLeft - 1, discardsLeft: r.discardsLeft, deckSize: r.deck.length,
-    oldMan: oldManActive(r), rand: () => 0.99,
+    oldMan: oldManActive(r), rand: () => 0.99, oath: r.oath?.kept ? r.oath : null,
   });
 }
 
@@ -260,7 +299,7 @@ export function play(r: RunState, ids: number[]): PlayOutcome {
   const result = scoreHand({
     played, held, jokers: r.jokers, levels: r.levels, boss: r.boss, playedTypes: r.playedTypes,
     handsLeftAfter: r.handsLeft, discardsLeft: r.discardsLeft, deckSize: r.deck.length,
-    oldMan: oldManActive(r), rand: () => luck.next(),
+    oldMan: oldManActive(r), rand: () => luck.next(), oath: r.oath?.kept ? r.oath : null,
   });
   r.playedTypes.push(result.type);
   for (const idx of result.scoring) r.scored[playedIds[idx]] = (r.scored[playedIds[idx]] ?? 0) + 1;
@@ -285,6 +324,14 @@ export function play(r: RunState, ids: number[]): PlayOutcome {
     if (gone) destroyedJokers.push(j.uid);
     return !gone;
   });
+
+  // 맹세한 족보가 안 들어간 손: 맹세가 깨지고 업보가 늘어난다 (통과 판정 전에)
+  let oathBroken = false;
+  if (r.oath?.kept && !containsType(result.type, r.oath.type)) {
+    r.oath.kept = false;
+    r.target = roundTarget(r.target * OATH_BREAK);
+    oathBroken = true;
+  }
 
   let drawn: number[] = [];
   const cycled: number[] = [];
@@ -319,7 +366,7 @@ export function play(r: RunState, ids: number[]): PlayOutcome {
       }
     }
   }
-  return { result, playedIds, drawn, cleared, lost, destroyedJokers, cycled, saved };
+  return { result, playedIds, drawn, cleared, lost, destroyedJokers, cycled, saved, oathBroken };
 }
 
 export function canDiscard(r: RunState, ids: number[]): string | null {
@@ -368,6 +415,10 @@ function settle(r: RunState) {
   const lines: SettleLine[] = [];
   const blindNames = ['명부 대조', '업경 심사', '대왕 심판'];
   lines.push({ label: `${blindNames[r.blind]} 통과`, amount: BLIND_REWARD[r.blind] });
+  if (r.oath?.kept) {
+    lines.push({ label: `맹세를 지켰다 (${HAND_NAME[r.oath.type]})`, amount: r.oath.coins });
+    r.stats.oathsKept = (r.stats.oathsKept ?? 0) + 1;
+  }
   if (r.handsLeft > 0) lines.push({ label: `남은 내기 ${r.handsLeft}회`, amount: r.handsLeft });
   const interest = Math.min(Math.floor(r.money / INTEREST_PER), interestCap(r));
   if (interest > 0) lines.push({ label: `이자 (${r.money}냥)`, amount: interest });

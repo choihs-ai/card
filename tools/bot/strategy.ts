@@ -10,9 +10,11 @@ import { JOKER_BY_ID, newJoker, sellPrice } from '../../src/core/jokers';
 import { scoreHand } from '../../src/core/scoring';
 import { evaluateHand } from '../../src/core/hands';
 import { TAROT_BY_ID } from '../../src/core/consumables';
-import { JOKER_SLOTS } from '../../src/core/balance';
+import { JOKER_SLOTS, roundTarget } from '../../src/core/balance';
+import { OATH_BREAK, containsType, oathOffers } from '../../src/core/oath';
 
-export type BotKind = 'simple' | 'smart';
+// oath: 전략 봇 + 업경 앞 맹세를 쓴다
+export type BotKind = 'simple' | 'smart' | 'oath';
 
 export interface BotResult {
   seed: string;
@@ -22,6 +24,8 @@ export interface BotResult {
   actions: number;
   bestHand: number;
   handCounts: Record<HandType, number>;
+  oaths: number;
+  oathsKept: number;
   error?: string;
 }
 
@@ -36,17 +40,37 @@ function subsets(n: number, min: number, max: number): number[][] {
   return out;
 }
 
-function bestPlay(r: RunState): { ids: number[]; score: number } {
+// keep: 맹세를 지키는 손 중 가장 센 것 (없으면 null)
+function bestPlay(r: RunState): { ids: number[]; score: number; breaks: boolean; keep: { ids: number[]; score: number } | null } {
   const hand = r.hand;
   const must5 = r.boss?.rules.includes('taesan') && hand.length >= 5;
-  let best = { ids: [hand[0]], score: -1 };
+  const oath = r.oath?.kept ? r.oath : null;
+  let best = { ids: [hand[0]], score: -1, breaks: false };
+  let keep: { ids: number[]; score: number } | null = null;
   for (const sub of subsets(hand.length, must5 ? 5 : 1, 5)) {
     if (must5 && sub.length !== 5) continue;
     const ids = sub.map(i => hand[i]);
-    const s = previewScore(r, ids).score;
-    if (s > best.score) best = { ids, score: s };
+    const res = previewScore(r, ids);
+    const breaks = !!oath && !containsType(res.type, oath.type);
+    if (res.score > best.score) best = { ids, score: res.score, breaks };
+    if (oath && !breaks && (!keep || res.score > keep.score)) keep = { ids, score: res.score };
   }
-  return best;
+  return { ...best, keep };
+}
+
+// 맹세: 최근에 낸 손의 75% 이상에 들어 있던 족보 중 가장 많이 곱해 주는 것. 기록이 없으면 원페어만.
+function chooseOath(r: RunState): HandType | null {
+  const offers = oathOffers(r.seed, r.ante, r.blind);
+  const h = history.get(r) ?? [];
+  if (h.length < 4) return offers.includes('pair') ? 'pair' : null;
+  let pick: HandType | null = null;
+  let bestMult = 0;
+  for (const t of offers) {
+    const f = h.filter(rec => containsType(evaluateHand(rec.played).type, t)).length / h.length;
+    const mult = { pair: 1.5, twopair: 2, three: 2, straight: 2.5, flush: 2.5, full: 3 }[t as 'pair'] ?? 0;
+    if (f >= 0.75 && mult > bestMult) { pick = t; bestMult = mult; }
+  }
+  return pick;
 }
 
 function mainSuit(cards: Card[]): [Suit, number] {
@@ -236,14 +260,27 @@ export function playRun(seed: string, kind: BotKind, onShop?: (r: RunState) => v
   try {
     while (r.phase !== 'won' && r.phase !== 'lost') {
       if (++actions > 3000) throw new Error('행동 3000회 초과 (무한 반복 의심)');
-      if (r.phase === 'blind') { startBlind(r); continue; }
+      if (r.phase === 'blind') { startBlind(r, kind === 'oath' ? chooseOath(r) : null); continue; }
       if (r.phase === 'round') {
         if (r.hand.length === 0) throw new Error('손패 0장인데 라운드가 끝나지 않음');
-        if (kind === 'smart') useRoundConsumables(r);
-        const best = bestPlay(r);
-        const need = r.target - r.roundScore;
+        if (kind !== 'simple') useRoundConsumables(r);
+        const found = bestPlay(r);
+        let best: { ids: number[]; score: number } = found;
+        let need = r.target - r.roundScore;
+        if (found.breaks) {
+          // 맹세를 깨도 늘어난 업보까지 한 번에 갚으면 깬다. 아니면 지키는 손, 없으면 버려서 찾는다.
+          const needAfter = roundTarget(r.target * OATH_BREAK) - r.roundScore;
+          if (found.score < needAfter) {
+            if (found.keep) best = found.keep;
+            else if (r.discardsLeft > 0) {
+              const ids = chooseDiscard(r);
+              if (ids.length > 0) { discard(r, ids); continue; }
+            }
+            if (best === found) need = needAfter;
+          }
+        }
         const onPace = best.score * r.handsLeft >= need;
-        if (kind === 'smart' && best.score < need && !onPace && r.discardsLeft > 0) {
+        if (kind !== 'simple' && best.score < need && !onPace && r.discardsLeft > 0) {
           const ids = chooseDiscard(r);
           if (ids.length > 0) { discard(r, ids); continue; }
         }
@@ -252,7 +289,7 @@ export function playRun(seed: string, kind: BotKind, onShop?: (r: RunState) => v
         continue;
       }
       if (r.phase === 'shop') {
-        if (kind === 'smart') smartShop(r);
+        if (kind !== 'simple') smartShop(r);
         else {
           const i = r.shop!.items.findIndex((it, k) => it.kind === 'joker' && !canBuyItem(r, k));
           if (i >= 0) buyItem(r, i);
@@ -264,7 +301,7 @@ export function playRun(seed: string, kind: BotKind, onShop?: (r: RunState) => v
       }
     }
   } catch (e) {
-    return { seed, won: false, ante: r.ante, blind: r.blind, actions, bestHand: r.stats.bestHand, handCounts: r.stats.handCounts, error: (e as Error).message };
+    return { seed, won: false, ante: r.ante, blind: r.blind, actions, bestHand: r.stats.bestHand, handCounts: r.stats.handCounts, oaths: r.stats.oaths ?? 0, oathsKept: r.stats.oathsKept ?? 0, error: (e as Error).message };
   }
-  return { seed, won: r.phase === 'won', ante: r.ante, blind: r.blind, actions, bestHand: r.stats.bestHand, handCounts: r.stats.handCounts };
+  return { seed, won: r.phase === 'won', ante: r.ante, blind: r.blind, actions, bestHand: r.stats.bestHand, handCounts: r.stats.handCounts, oaths: r.stats.oaths ?? 0, oathsKept: r.stats.oathsKept ?? 0 };
 }

@@ -11,6 +11,7 @@ import { closeSheet } from './widgets';
 import { sound } from '../audio/sound';
 import { renderMenu, renderBlind, renderResult, renderSettings, renderRecords } from './screens';
 import { renderGame, showLedger } from './game';
+import type { HandType } from '../core/types';
 import { renderShop } from './shop';
 
 export class App {
@@ -90,11 +91,12 @@ export class App {
     this.finishRun(true);
   }
 
-  async startRun(seed?: string) {
+  async startRun(seed?: string, daily?: string) {
     const s = seed ?? randomSeed();
     this.stats.runs += 1;
     this.saveStats();
     this.run = newRun(s, !!seed);
+    if (daily) this.run.daily = daily;
     this.run.sortMode = this.settings.sort;
     this.save();
     this.screen.replaceChildren();
@@ -102,7 +104,7 @@ export class App {
     renderBlind(this);
   }
 
-  async beginBlind() {
+  async beginBlind(oath: HandType | null = null) {
     const r = this.run!;
     if (r.blind === 2) {
       const boss = upcomingBoss(r);
@@ -112,7 +114,7 @@ export class App {
       };
       await this.scene(KING_INTRO[boss.id], 'court', 'king-' + boss.id, vars);
     }
-    startBlind(r);
+    startBlind(r, oath);
     this.save();
     renderGame(this);
   }
@@ -160,6 +162,11 @@ export class App {
     const r = this.run!;
     if (won) this.stats.wins += 1;
     const reached = won ? 9 : r.ante;
+    if (r.daily) {
+      const d = this.stats.daily;
+      if (d && d.date === r.daily) { d.best = Math.max(d.best, reached); d.tries += 1; }
+      else this.stats.daily = { date: r.daily, seed: r.seed, best: reached, tries: 1 };
+    }
     this.stats.bestAnte = Math.max(this.stats.bestAnte, reached);
     this.stats.bestHand = Math.max(this.stats.bestHand, r.stats.bestHand);
     this.saveStats();
