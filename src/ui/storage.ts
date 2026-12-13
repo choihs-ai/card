@@ -1,5 +1,6 @@
 import type { JokerId } from '../core/types';
 import type { RunState } from '../core/run';
+import { JOKER_BY_ID } from '../core/jokers';
 
 export interface Stats {
   runs: number;
@@ -36,7 +37,10 @@ function write(key: string, v: unknown) {
 }
 
 export function loadStats(): Stats {
-  return { runs: 0, wins: 0, bestAnte: 0, bestHand: 0, seenGhosts: [], seenScenes: [], revealSeen: false, ...(read<Stats>(K.stats) ?? {}) };
+  const st: Stats = { runs: 0, wins: 0, bestAnte: 0, bestHand: 0, seenGhosts: [], seenScenes: [], revealSeen: false, ...(read<Stats>(K.stats) ?? {}) };
+  // 개편으로 사라진 귀신은 도감에서 뺀다
+  st.seenGhosts = st.seenGhosts.filter(id => JOKER_BY_ID[id]);
+  return st;
 }
 export const saveStats = (s: Stats) => write(K.stats, s);
 
@@ -45,9 +49,17 @@ export function loadSettings(): Settings {
 }
 export const saveSettings = (s: Settings) => write(K.settings, s);
 
+// 규칙이 바뀐 이전 버전 판은 이어 할 수 없다. 지우고 한 번 알려 준다.
+export let droppedOldRun = false;
+export const markOldRunNoticed = () => { droppedOldRun = false; };
 export function loadRun(): RunState | null {
   const r = read<RunState>(K.run);
-  if (!r || r.version !== 1) return null;
+  if (!r) return null;
+  if (r.version !== 2) {
+    droppedOldRun = true;
+    clearRun();
+    return null;
+  }
   return r;
 }
 export const saveRun = (r: RunState) => write(K.run, r);

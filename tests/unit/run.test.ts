@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  newRun, startBlind, play, discard, leaveShop, buyItem, reroll, interestCap,
-  handCards, useConsumable, buyPack, pickPack, upcomingBoss,
+  newRun, startBlind, play, discard, leaveShop, buyItem, reroll, interestCap, handCards, useConsumable, buyPack, pickPack, upcomingBoss, cardById,
 } from '../../src/core/run';
 import { newJoker } from '../../src/core/jokers';
 import { targetFor } from '../../src/core/balance';
@@ -165,14 +164,66 @@ describe('판 흐름', () => {
     expect(b.hand).toEqual(a.hand);
   });
 
-  it('성장 귀신: 서생 귀신은 이번 손 포함 +3, 아귀는 버린 장수만큼', () => {
+  it('성장 귀신: 아귀는 버린 장수만큼, 윤회 귀신은 스트레이트를 낼 때만', () => {
     const r = newRun('GROWTHS1'); startBlind(r);
-    r.jokers.push(newJoker('scholar', 1), newJoker('hungry', 2));
+    r.jokers.push(newJoker('yunhoe', 1), newJoker('hungry', 2));
     r.target = 1e9;
     discard(r, r.hand.slice(0, 4));
     expect(r.jokers[1].v).toBe(8);
     play(r, [r.hand[0]]);
-    expect(r.jokers[0].v).toBe(3);
+    expect(r.jokers[0].v).toBe(0);
+  });
+
+  it('우렁각시: 내고 나면 가장 낮은 카드를 덱 밑으로 보내고 새로 뽑는다', () => {
+    const r = newRun('UREONG01'); startBlind(r);
+    r.jokers.push(newJoker('ureong', 1));
+    r.target = 1e9;
+    const top = r.hand[r.hand.length - 1];
+    const lowRank = Math.min(...r.hand.filter(id => id !== top).map(id => cardById(r, id).rank));
+    const out = play(r, [top]);
+    expect(out.cycled.length).toBe(1);
+    expect(cardById(r, out.cycled[0]).rank).toBe(lowRank);
+    expect(r.draw[r.draw.length - 1]).toBe(out.cycled[0]);
+    expect(r.hand.includes(out.cycled[0])).toBe(false);
+    expect(r.hand.length).toBe(8);
+  });
+
+  it('바리데기: 마지막 내기에서 못 갚으면 내기 2번을 얻어 오고 떠난다', () => {
+    const r = newRun('BARIDEGI'); startBlind(r);
+    r.jokers.push(newJoker('bari', 1));
+    r.target = 1e9;
+    r.handsLeft = 1;
+    const out = play(r, [r.hand[0]]);
+    expect(out.saved).toBe(true);
+    expect(out.lost).toBe(false);
+    expect(r.phase).toBe('round');
+    expect(r.handsLeft).toBe(2);
+    expect(r.jokers.length).toBe(0);
+    play(r, [r.hand[0]]);
+    const last = play(r, [r.hand[0]]);
+    expect(last.lost).toBe(true);
+  });
+
+  it('삼신할미: 통과하면 가장 많이 계산된 카드의 분신이 덱에 생긴다', () => {
+    const r = newRun('SAMSIN01'); startBlind(r);
+    r.jokers.push(newJoker('samsin', 1));
+    const first = r.hand[0];
+    r.target = 1e9;
+    play(r, [first]);
+    r.target = 1;
+    const second = r.hand.find(id => id !== first)!;
+    const before = r.deck.length;
+    const out = play(r, [second]);
+    expect(out.cleared).toBe(true);
+    expect(r.deck.length).toBe(before + 1);
+    const born = r.deck[r.deck.length - 1];
+    // 두 카드 모두 1번씩 계산됐으면 숫자가 높은 쪽
+    const a = cardById(r, first), b = cardById(r, second);
+    const pick = b.rank > a.rank ? b : a.rank > b.rank ? a : (a.id < b.id ? a : b);
+    expect(born.rank).toBe(pick.rank);
+    expect(born.suit).toBe(pick.suit);
+    expect(r.lastSettle.some(l => l.note && l.label.includes('삼신할미'))).toBe(true);
+    expect(r.lastSettle.reduce((s, l) => s + l.amount, 0)).toBe(r.lastSettle.filter(l => !l.note).reduce((s, l) => s + l.amount, 0));
   });
 
   it('향불은 낼 때마다 줄고 다 타면 사라진다', () => {

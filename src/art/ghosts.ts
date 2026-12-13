@@ -22,10 +22,6 @@ const ART: Record<JokerId, string> = {
     sheet('M17 30C16 38 18 45 15 52 21 46 21 38 20 31ZM43 30C44 38 42 45 45 52 39 46 39 38 40 31Z') +
     `<path d="M24 32c1.5 1 3 1 4.4 0M31.6 32c1.5 1 3 1 4.4 0" stroke="${I}" stroke-width="1.4" fill="none" stroke-linecap="round"/><path d="M28 39h4" stroke="${I}" stroke-width="1.4"/>` +
     `<path d="M45 22c3-1 5 0 6 2M47 17c3 0 5 1 6 4" stroke="${R}" stroke-width="1.4" fill="none" stroke-linecap="round"/>`,
-  water: // 물결 위로 뻗은 손
-    sheet('M24 56C24 44 25 32 27 22 27.5 19 28.5 16 30 16.5 31.2 17 31 20 30.6 22L31.7 12.8C32 10.5 34.6 10.6 34.6 13L34.4 22 36.6 14.5C37.3 12.4 39.7 13 39.4 15.2L37.6 23.6 40.3 18.6C41.3 16.8 43.5 17.8 42.8 19.8L38 32C37 40 36 48 36 56Z') +
-    `<path d="M4 50c5-4 9-4 14 0s9 4 14 0 9-4 14 0 9 4 12 1" stroke="${I}" stroke-width="2.2" fill="none"/>` +
-    `<path d="M4 57c5-4 9-4 14 0s9 4 14 0 9-4 14 0 9 4 12 1" stroke="${R}" stroke-width="1.6" fill="none"/>`,
   tall: // 길쭉하게 늘어나는 그슨대
     sheet('M26 64C27 40 27 22 28 12 28.5 8 31.5 8 32 12 33 22 33 40 34 64Z') +
     `<ellipse cx="30" cy="8" rx="4" ry="4.6" fill="${I}"/>` + eyes(28.6, 31.4, 7.6, 0.9) +
@@ -37,24 +33,11 @@ const ART: Record<JokerId, string> = {
     sheet('M20 16 17 6 24.5 14.5ZM40 16 43 6 35.5 14.5Z') +
     `<circle cx="30" cy="24" r="6.4" fill="${P}"/><circle cx="31" cy="24.5" r="3" fill="${R}"/><circle cx="31.6" cy="23.6" r=".9" fill="${P}"/>` +
     `<path d="M24 32.5 26 34.5 28 32.5 30 34.5 32 32.5 34 34.5 36 32.5" stroke="${P}" stroke-width="1.2" fill="none"/>`,
-  child: // 쌍상투 동자, 사탕
-    sheet('M18 60C18 48 23 42 30 42S42 48 42 60Z') +
-    `<circle cx="30" cy="30" r="10" fill="${P}" stroke="${I}" stroke-width="1.6"/>` +
-    `<circle cx="21.5" cy="18.5" r="4.4" fill="${I}"/><circle cx="38.5" cy="18.5" r="4.4" fill="${I}"/>` + sheet('M20.5 27C21 20 39 20 39.5 27 35 23.5 25 23.5 20.5 27Z') +
-    eyes(26.4, 33.6, 30.5, 1.3, I) + `<circle cx="24.5" cy="34" r="1.6" fill="${R}" opacity=".7"/><circle cx="35.5" cy="34" r="1.6" fill="${R}" opacity=".7"/>` +
-    `<path d="M44 38V54" stroke="${I}" stroke-width="1.6"/><circle cx="44" cy="35" r="5" fill="${R}"/><path d="M41 33.5c2 2 4 2 6 0" stroke="${P}" stroke-width="1" fill="none"/>`,
   twins: // 똑같이 생긴 둘
     ghostBody(8, 22, 20, 30) + ghostBody(32, 22, 20, 30) +
     eyes(14.5, 21.5, 33, 1.7, I) + eyes(38.5, 45.5, 33, 1.7, I) +
     `<path d="M15 39c2 1.5 4 1.5 6 0M39 39c2 1.5 4 1.5 6 0" stroke="${I}" stroke-width="1.2" fill="none"/>` +
     `<path d="M24 47c4 2.4 8 2.4 12 0" stroke="${R}" stroke-width="2" fill="none" stroke-linecap="round"/>`,
-  widower: // 수염 긴 홀아비, 혼자 든 술잔
-    sheet('M15 60C16 46 22 40 30 40S44 46 45 60Z') +
-    `<ellipse cx="30" cy="26" rx="9" ry="10" fill="${P}" stroke="${I}" stroke-width="1.6"/>` +
-    sheet('M21 18C22 12 38 12 39 18 36 16 24 16 21 18Z') + `<rect x="27" y="8" width="6" height="6" rx="1" fill="${I}"/>` +
-    sheet('M23 31C24 40 27 50 30 54 33 50 36 40 37 31 34 33.6 26 33.6 23 31Z') +
-    `<path d="M25.5 25.5h3M31.5 25.5h3" stroke="${I}" stroke-width="1.4" stroke-linecap="round"/>` +
-    `<path d="M44 47h8l-1.5 5h-5Z" fill="${R}"/>`,
   rooster: // 새벽닭
     sheet('M14 48C12 38 18 28 28 28 30 22 34 18 38 18 42 18 44 21 44 24L48 26 44 28C44 34 42 38 40 40 46 40 50 34 52 28 54 38 50 50 38 52 30 54 18 54 14 48Z') +
     `<path d="M36 18C35 14 37 12 38.5 14 39 11 41.5 11 41.5 14.5 43.5 13 45 15 43 18.5Z" fill="${R}"/>` +
@@ -94,26 +77,6 @@ const ART: Record<JokerId, string> = {
     sheet('M21 23C21 14 39 14 39 23Z') + sheet('M24 15C24 10 36 10 36 15Z') +
     `<ellipse cx="22" cy="13" rx="2.6" ry="3.6" fill="${I}" transform="rotate(-30 22 13)"/><ellipse cx="38" cy="13" rx="2.6" ry="3.6" fill="${I}" transform="rotate(30 38 13)"/>` +
     `<path d="M26 29h2.6M31.4 29H34" stroke="${I}" stroke-width="1.4" stroke-linecap="round"/><path d="M27 34.5c2 1 4 1 6 0" stroke="${I}" stroke-width="1" fill="none"/>`,
-  lovesick: // 하트를 품은 귀신, 볼 빨감
-    ghostBody(14, 14, 32, 44) +
-    `<path d="M24.5 28c1.2-1.4 3-1.4 4.2 0M31.3 28c1.2-1.4 3-1.4 4.2 0" stroke="${I}" stroke-width="1.4" fill="none" stroke-linecap="round"/>` +
-    `<circle cx="22.5" cy="32.5" r="2" fill="${R}" opacity=".6"/><circle cx="37.5" cy="32.5" r="2" fill="${R}" opacity=".6"/>` +
-    `<path d="M30 52C26.5 49 21.5 45.8 22 41.8 22.4 39 25.8 38 28 40 28.8 40.7 29.5 41.6 30 42.6 30.5 41.6 31.2 40.7 32 40 34.2 38 37.6 39 38 41.8 38.5 45.8 33.5 49 30 52Z" fill="${R}"/>`,
-  ribbon: // 붉은 댕기를 맨 땋은 머리
-    sheet('M30 6C38 6 42 12 42 20 42 26 38 30 34 32H26C22 30 18 26 18 20 18 12 22 6 30 6Z') +
-    Array.from({ length: 6 }, (_, i) => `<ellipse cx="30" cy="${36 + i * 4.2}" rx="${4.6 - i * 0.35}" ry="2.6" fill="${I}"/>`).join('') +
-    `<path d="M30 60C26 62 22 64 18 63 22 61 26 60 28.6 58ZM30 60C34 62 38 64 42 63 38 61 34 60 31.4 58Z" fill="${R}"/><rect x="27" y="57" width="6" height="4" fill="${R}"/>`,
-  dark: // 커다란 어둠 덩어리, 눈 둘
-    sheet('M6 62C4 46 8 30 18 22 24 17 28 16 32 16 44 16 54 28 55 44 56 52 55 58 54 62Z') +
-    sheet('M14 26C10 20 12 12 18 10 16 16 18 20 20 22ZM46 26C50 20 48 12 42 10 44 16 42 20 40 22Z') +
-    `<ellipse cx="24" cy="36" rx="4" ry="2.4" fill="${R}"/><ellipse cx="38" cy="36" rx="4" ry="2.4" fill="${R}"/>` +
-    `<circle cx="24.5" cy="36" r="1" fill="${I}"/><circle cx="38.5" cy="36" r="1" fill="${I}"/>`,
-  scholar: // 갓 쓴 선비, 책
-    sheet('M15 60C16 46 22 40 30 40S44 46 45 60Z') +
-    `<ellipse cx="30" cy="27" rx="7.5" ry="8.5" fill="${P}" stroke="${I}" stroke-width="1.6"/>` +
-    `<path d="M10 20c6-2.6 34-2.6 40 0" stroke="${I}" stroke-width="2.4" fill="none"/>` + `<path d="M23.5 19.5C23.5 11 36.5 11 36.5 19.5" fill="none" stroke="${I}" stroke-width="2"/>` +
-    `<path d="M26 27.5c1 .7 2 .7 3 0M31 27.5c1 .7 2 .7 3 0" stroke="${I}" stroke-width="1.2" fill="none"/>` +
-    `<path d="M18 48l12 4 12-4v10l-12 4-12-4Z" fill="${P}" stroke="${I}" stroke-width="1.3"/><path d="M30 52v10" stroke="${I}" stroke-width="1"/><path d="M21 51.5l6 2M33 53.5l6-2" stroke="${R}" stroke-width="1"/>`,
   hungry: // 아귀: 바늘 목, 큰 입, 불룩한 배
     `<circle cx="30" cy="16" r="10" fill="${I}"/>` +
     `<path d="M22 19C25 25 35 25 38 19 34 21 26 21 22 19Z" fill="${R}"/>` + `<path d="M23 19.5 25 22 27 20 29 22.6 31 20 33 22.4 35 20 37 19.5" stroke="${P}" stroke-width="1" fill="none"/>` +
@@ -143,11 +106,6 @@ const ART: Record<JokerId, string> = {
     eyes(24, 32, 27, 1.8) + `<path d="M22 33c4 3 8 3 12 0" stroke="${P}" stroke-width="1.6" fill="none"/>` +
     `<path d="M40 50 52 20" stroke="${I}" stroke-width="3.4" stroke-linecap="round"/><path d="M49 28 55 30M47.6 32 53.6 34M50.4 24 56.4 26" stroke="${I}" stroke-width="2.2" stroke-linecap="round"/>` +
     `<circle cx="52" cy="14" r="3" fill="${R}"/><circle cx="56" cy="20" r="2" fill="${R}"/>`,
-  toad: // 업두꺼비, 등에 엽전
-    sheet('M8 52C8 40 18 32 30 32S52 40 52 52C52 56 48 58 44 58H16C12 58 8 56 8 52Z') +
-    `<circle cx="20" cy="32" r="5" fill="${I}"/><circle cx="40" cy="32" r="5" fill="${I}"/>` + eyes(20, 40, 31.5, 2.2) + `<circle cx="20" cy="31.5" r="1" fill="${I}"/><circle cx="40" cy="31.5" r="1" fill="${I}"/>` +
-    `<path d="M18 46c8 4 16 4 24 0" stroke="${P}" stroke-width="1.4" fill="none"/>` +
-    `<circle cx="30" cy="20" r="7" fill="${R}"/><rect x="27.6" y="17.6" width="4.8" height="4.8" fill="${P}"/>`,
   pawn: // 주판
     `<rect x="8" y="16" width="44" height="34" rx="2" fill="none" stroke="${I}" stroke-width="2.4"/>` +
     `<path d="M8 26h44" stroke="${I}" stroke-width="2"/>` +
@@ -176,6 +134,63 @@ const ART: Record<JokerId, string> = {
     `<path d="M44 34C48 36 52 36 54 33 52 40 46 42 42 40Z" fill="${R}"/>` +
     `<path d="M45 35l1 2 1-1.8 1 2 1-1.8" stroke="${P}" stroke-width=".8" fill="none"/>` +
     `<ellipse cx="45" cy="27" rx="2.2" ry="1.4" fill="${I}"/>`,
+  tal: // 하회탈: 웃는 초승달 눈, 따로 노는 턱, 붉은 볼
+    sheet('M14 62C15 48 21 42 30 42S45 48 46 62Z') +
+    `<path d="M17 25C17 14 23 8 30 8S43 14 43 25C43 31 40 36 36 38H24C20 36 17 31 17 25Z" fill="${P}" stroke="${I}" stroke-width="1.8"/>` +
+    `<path d="M21.6 23c2-2.8 5-2.8 7 0M31.4 23c2-2.8 5-2.8 7 0" stroke="${I}" stroke-width="1.9" fill="none" stroke-linecap="round"/>` +
+    `<path d="M22 16.4c2-1.1 4-1.1 6 0M32 16.4c2-1.1 4-1.1 6 0M26 12.6c2.6-.8 5.4-.8 8 0" stroke="${I}" stroke-width=".9" fill="none"/>` +
+    `<path d="M30 23v5.6c-.9.9-2 .9-2.8.2" stroke="${I}" stroke-width="1.2" fill="none"/>` +
+    `<circle cx="21.4" cy="29" r="2.2" fill="${R}"/><circle cx="38.6" cy="29" r="2.2" fill="${R}"/>` +
+    `<path d="M23 38.6C24 44.4 27 46.6 30 46.6S36 44.4 37 38.6Z" fill="${P}" stroke="${I}" stroke-width="1.6"/>` +
+    `<path d="M24.6 37.6c3 3 7.8 3 10.8 0" stroke="${I}" stroke-width="1.4" fill="none"/><path d="M17 25h-5M43 25h5" stroke="${R}" stroke-width="1.2"/>`,
+  yangban: // 갓 쓰고 부채 든 양반, 반쯤 감은 눈
+    ghostBody(17, 26, 26, 34) +
+    `<path d="M24.4 33.4h3.8M31.8 33.4h3.8" stroke="${I}" stroke-width="1.5" stroke-linecap="round"/>` +
+    `<path d="M25.6 38.4c2.6 1.4 6.2 1.4 8.8 0M30 39.4v7" stroke="${I}" stroke-width="1.2" fill="none"/>` +
+    sheet('M9 27C16 24 44 24 51 27 47 29.6 13 29.6 9 27Z') + sheet('M23 26.6C23 17 37 17 37 26.6Z') +
+    `<path d="M22.6 28c0 8 2 11 4 12.4M37.4 28c0 8-2 11-4 12.4" stroke="${I}" stroke-width=".8" fill="none"/>` +
+    `<path d="M40 48 53 37C55.4 41 55.4 46 53 50Z" fill="${R}"/><path d="M40 48 53.4 39.4M40 48 54.6 44M40 48 54 48.4" stroke="${P}" stroke-width=".7"/>`,
+  yunhoe: // 제 꼬리를 무는 고리, 가운데 작은 넋
+    `<path d="M48 22A20 20 0 1 1 30 14" fill="none" stroke="${I}" stroke-width="4.4" stroke-linecap="round"/>` +
+    `<path d="M30 9.4 37.6 14 30 18.6Z" fill="${R}"/>` +
+    ghostBody(22, 24, 16, 22) + eyes(27.4, 32.6, 32, 1.3, I) +
+    `<path d="M28.4 37c1 .7 2.2.7 3.2 0" stroke="${I}" stroke-width="1" fill="none"/>`,
+  ureong: // 우렁이 껍데기에서 내다보는 각시, 붉은 비녀
+    `<path d="M6 57C12 52.6 22 52.6 30 55.4H52C54.4 57.4 52.6 60 48 60H9C6 60 4.6 58.2 6 57Z" fill="${P}" stroke="${I}" stroke-width="1.4"/>` +
+    `<circle cx="35" cy="38" r="17" fill="${I}"/>` +
+    `<path d="M35 38a2.4 2.4 0 0 1 4.8 0a4.8 4.8 0 0 1-9.6 0a7.2 7.2 0 0 1 14.4 0a9.6 9.6 0 0 1-19.2 0a12 12 0 0 1 24 0" stroke="${P}" stroke-width="1.3" fill="none"/>` +
+    `<ellipse cx="14" cy="42" rx="6" ry="7" fill="${P}" stroke="${I}" stroke-width="1.4"/>` +
+    sheet('M8 40.4C8.2 33 19.8 33 20 40.4 17 37.6 11 37.6 8 40.4Z') + `<circle cx="10" cy="34" r="3.6" fill="${I}"/>` +
+    `<path d="M4 31.4 15.6 36.4" stroke="${R}" stroke-width="1.6" stroke-linecap="round"/>` +
+    `<path d="M11 43.4c1 .8 2 .8 3 0M15.4 43.4c1 .8 2 .8 3 0" stroke="${I}" stroke-width="1" fill="none"/>`,
+  changgwi: // 범의 그림자 앞에서 등불 들고 앞장서는 귀신
+    `<circle cx="45" cy="18" r="11.4" fill="${I}"/>` + sheet('M35.4 11.4 34.6 3.4 41.4 8.6ZM54.6 11.4 55.4 3.4 48.6 8.6Z') +
+    `<path d="M45 8v4.4M40.6 9.4l1.6 3.4M49.4 9.4l-1.6 3.4" stroke="${P}" stroke-width="1.2" stroke-linecap="round"/>` +
+    `<path d="M38.6 17.6l4 1.2M51.4 17.6l-4 1.2" stroke="${P}" stroke-width="1.8" stroke-linecap="round"/><path d="M42 24.4c2 1.4 4 1.4 6 0" stroke="${P}" stroke-width="1.2" fill="none"/>` +
+    ghostBody(16, 30, 22, 30) + eyes(24.4, 29.6, 38, 1.2, I) +
+    `<path d="M24.6 43c1.6 1.2 3.8 1.2 5.4 0" stroke="${I}" stroke-width="1.1" fill="none"/>` +
+    `<path d="M18 44 7 33" stroke="${I}" stroke-width="1.6"/><rect x="2" y="31" width="9" height="11" rx="3.4" fill="${R}"/><path d="M3 31h7M3 42h7" stroke="${I}" stroke-width="1.2"/>`,
+  samsin: // 흰 머리 쪽진 할미, 붉은 강보에 싼 아기
+    `<path d="M14 62C15 46 21 38 30 38S45 46 46 62Z" fill="${P}" stroke="${I}" stroke-width="1.8"/>` +
+    `<ellipse cx="30" cy="27" rx="8" ry="9" fill="${P}" stroke="${I}" stroke-width="1.6"/>` +
+    `<path d="M22 25.6C22 16 38 16 38 25.6 35 21.4 25 21.4 22 25.6Z" fill="${P}" stroke="${I}" stroke-width="1.2"/><circle cx="30" cy="15.4" r="4" fill="${P}" stroke="${I}" stroke-width="1.2"/><path d="M23.6 15.4h12.8" stroke="${I}" stroke-width="1.2"/>` +
+    `<path d="M25.4 27.6c1.2-1 2.6-1 3.4 0M31.2 27.6c1.2-1 2.6-1 3.4 0" stroke="${I}" stroke-width="1.2" fill="none"/><path d="M28 32c1.3.8 2.7.8 4 0" stroke="${I}" stroke-width="1.1" fill="none"/>` +
+    `<path d="M20 44c3 6 7 8 10 8M40 44c-3 6-7 8-10 8" stroke="${I}" stroke-width="1.2" fill="none"/>` +
+    `<ellipse cx="30" cy="49" rx="8.4" ry="5.6" fill="${R}"/><circle cx="34.4" cy="47.4" r="2.6" fill="${P}" stroke="${I}" stroke-width=".8"/>`,
+  shadow: // 소복 귀신과, 오른쪽으로 똑같이 따라붙은 먹빛 그림자
+    ghostBody(22, 14, 26, 40).replace(`fill="${P}"`, `fill="${I}"`) +
+    `<circle cx="31" cy="27" r="1.6" fill="${R}"/><circle cx="38" cy="27" r="1.6" fill="${R}"/>` +
+    ghostBody(10, 18, 26, 40) + eyes(19, 26, 31, 1.5, I) +
+    `<path d="M20.6 37c1.4 1 3.2 1 4.6 0" stroke="${I}" stroke-width="1.2" fill="none"/>`,
+  bari: // 족두리 쓴 바리공주, 되살림 꽃
+    sheet('M13 62C14 46 20 38 30 38S46 46 47 62Z') +
+    `<path d="M24 39.6c3 4.4 9 4.4 12 0" stroke="${P}" stroke-width="1.6" fill="none"/>` +
+    sheet('M20.6 30C19.4 21 40.6 21 39.4 30L39 40C37 36 23 36 21 40Z') +
+    `<ellipse cx="30" cy="28" rx="7.4" ry="8.4" fill="${P}" stroke="${I}" stroke-width="1.5"/>` +
+    sheet('M24.6 19.6h10.8l-1.8-5h-7.2Z') + `<circle cx="30" cy="13" r="1.6" fill="${I}"/>` +
+    `<path d="M26 28.4h2.6M31.4 28.4H34" stroke="${I}" stroke-width="1.3" stroke-linecap="round"/><path d="M28.6 32.6c.9.5 1.9.5 2.8 0" stroke="${I}" stroke-width="1" fill="none"/>` +
+    `<path d="M46 60V40" stroke="${P}" stroke-width="1.4"/><ellipse cx="44" cy="50" rx="3" ry="2.2" fill="${P}" stroke="${I}" stroke-width=".8"/>` +
+    `<circle cx="46" cy="34.6" r="2.8" fill="${R}"/><circle cx="49.2" cy="38" r="2.8" fill="${R}"/><circle cx="46" cy="41.2" r="2.8" fill="${R}"/><circle cx="42.8" cy="38" r="2.8" fill="${R}"/><circle cx="46" cy="38" r="1.5" fill="${P}"/>`,
 };
 
 export function ghostArt(id: JokerId): string {

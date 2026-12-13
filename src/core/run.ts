@@ -6,10 +6,10 @@ import {
   SHOP_ITEM_SLOTS, SHOP_PACK_SLOTS, START_MONEY, BLIND_REWARD, targetFor,
 } from './balance';
 import { Rng, type RngState } from './rng';
-import { sortCards, standardDeck } from './cards';
-import { JOKERS, JOKER_BY_ID, effective, newJoker, sellPrice, type Rarity } from './jokers';
+import { cardLabel, sortCards, standardDeck } from './cards';
+import { JOKERS, JOKER_BY_ID, countEffect, effective, newJoker, sellPrice, type Rarity } from './jokers';
 import { BOSS_BY_ANTE, type ActiveBoss } from './bosses';
-import { scoreHand, type ScoreResult } from './scoring';
+import { handTypeFor, scoreHand, type ScoreResult } from './scoring';
 import { TAROTS, TAROT_BY_ID, applyTarot } from './consumables';
 
 export type Phase = 'blind' | 'round' | 'shop' | 'won' | 'lost';
@@ -34,7 +34,8 @@ export interface OpenPack {
   targets: Card[];
 }
 
-export interface SettleLine { label: string; amount: number }
+// note: 돈이 아닌 일 (삼신할미의 분신 등)을 장부에 적을 때
+export interface SettleLine { label: string; amount: number; note?: boolean }
 
 export interface RunStats {
   bestHand: number;
@@ -47,7 +48,8 @@ export interface RunStats {
 }
 
 export interface RunState {
-  version: 1;
+  // 2: 귀신 개편 (규칙을 비트는 귀신 8종)
+  version: 2;
   seed: string;
   seeded: boolean;
   ante: number;
@@ -78,6 +80,10 @@ export interface RunState {
   nextId: number;
   nextUid: number;
   stats: RunStats;
+  // 이번 심판에서 카드별로 계산된 횟수 (삼신할미)
+  scored: Record<number, number>;
+  // 화면 쪽 표시: 통과 직후 장면·정산을 아직 다 못 본 상태 (앱을 닫았다 열어도 이어서 보여 준다)
+  uiPending?: 'clear' | null;
 }
 
 const zeroLevels = () => Object.fromEntries(HAND_TYPES.map(h => [h, 1])) as Record<HandType, number>;
@@ -87,13 +93,13 @@ export function newRun(seed: string, seeded = false): RunState {
   const bossRng = Rng.from(seed, 'boss');
   const borrowedRule = bossRng.pick<BossRule>(['jingwang', 'chogang', 'songje', 'ogwan', 'yeomra', 'byeonseong', 'taesan']);
   return {
-    version: 1, seed, seeded, ante: 1, blind: 0, phase: 'blind',
+    version: 2, seed, seeded, ante: 1, blind: 0, phase: 'blind',
     deck, draw: [], hand: [], discarded: [], faceDown: [], sortMode: 'rank',
     money: START_MONEY, jokers: [], consumables: [], levels: zeroLevels(),
     handsLeft: HANDS_PER_ROUND, discardsLeft: DISCARDS_PER_ROUND, discardsUsed: 0,
     roundScore: 0, target: targetFor(1, 0), playedTypes: [], boss: null, borrowedRule,
     luck: null, shop: null, pack: null, lastSettle: [],
-    nextId: deck.length + 1, nextUid: 1,
+    nextId: deck.length + 1, nextUid: 1, scored: {},
     stats: { bestHand: 0, bestHandType: null, bestHandCards: [], handCounts: Object.fromEntries(HAND_TYPES.map(h => [h, 0])) as Record<HandType, number>, hands: 0, discards: 0, boughtJokers: [] },
   };
 }
@@ -175,6 +181,7 @@ export function startBlind(r: RunState): number[] {
   r.faceDown = [];
   r.discarded = [];
   r.hand = [];
+  r.scored = {};
   const deckRng = Rng.from(r.seed, 'deck', r.ante, r.blind);
   r.draw = deckRng.shuffle(r.deck.map(c => c.id));
   const luck = Rng.from(r.seed, 'luck', r.ante, r.blind);
@@ -190,6 +197,10 @@ export interface PlayOutcome {
   cleared: boolean;
   lost: boolean;
   destroyedJokers: number[];
+  // 우렁각시가 덱 밑으로 보낸 카드
+  cycled: number[];
+  // 바리데기가 내기 2번을 얻어 왔다 (바리데기는 떠난다)
+  saved: boolean;
 }
 
 export function canPlay(r: RunState, ids: number[]): string | null {
@@ -239,11 +250,8 @@ export function play(r: RunState, ids: number[]): PlayOutcome {
   const luck = luckRng(r);
 
   // 이번 손 포함 성장: 족보를 먼저 알아야 해서 판정만 한 번 한다
-  const pre = scoreHand({
-    played, held, jokers: [], levels: r.levels, boss: null, playedTypes: [],
-    handsLeftAfter: 0, discardsLeft: 0, deckSize: 52, oldMan: false, rand: () => 0.99,
-  });
-  for (const j of r.jokers) JOKER_BY_ID[j.id].growOnPlay?.(j, pre.type);
+  const preType = handTypeFor(played, r.jokers);
+  for (const j of r.jokers) JOKER_BY_ID[j.id].growOnPlay?.(j, preType);
 
   r.handsLeft -= 1;
   const result = scoreHand({
@@ -252,6 +260,7 @@ export function play(r: RunState, ids: number[]): PlayOutcome {
     oldMan: oldManActive(r), rand: () => luck.next(),
   });
   r.playedTypes.push(result.type);
+  for (const idx of result.scoring) r.scored[playedIds[idx]] = (r.scored[playedIds[idx]] ?? 0) + 1;
   r.roundScore += result.score;
   r.money += result.coins;
   r.stats.hands += 1;
@@ -275,20 +284,39 @@ export function play(r: RunState, ids: number[]): PlayOutcome {
   });
 
   let drawn: number[] = [];
+  const cycled: number[] = [];
   const cleared = r.roundScore >= r.target;
   let lost = false;
+  let saved = false;
   if (cleared) {
     r.luck = luck.s;
     settle(r);
   } else {
+    // 우렁각시: 뽑기 전에, 남은 손패(플레이어가 본 카드)에서 가장 낮은 카드를 덱 밑으로
+    const cycles = countEffect(r.jokers, d => !!d.cycleLowest);
+    for (let k = 0; k < cycles && r.draw.length > 0 && r.hand.length > 0; k++) {
+      const low = r.hand.reduce((a, b) => (cardById(r, b).rank < cardById(r, a).rank ? b : a));
+      r.hand = r.hand.filter(id => id !== low);
+      r.faceDown = r.faceDown.filter(id => id !== low);
+      r.draw.push(low);
+      cycled.push(low);
+    }
     drawn = drawCards(r, luck);
     r.luck = luck.s;
     if (r.handsLeft <= 0 || r.hand.length === 0) {
-      lost = true;
-      r.phase = 'lost';
+      // 바리데기: 손패가 남아 있으면 내기 2번을 얻어 오고 떠난다
+      const bari = r.jokers.findIndex(j => JOKER_BY_ID[j.id].save);
+      if (r.hand.length > 0 && bari >= 0) {
+        r.jokers.splice(bari, 1);
+        r.handsLeft += 2;
+        saved = true;
+      } else {
+        lost = true;
+        r.phase = 'lost';
+      }
     }
   }
-  return { result, playedIds, drawn, cleared, lost, destroyedJokers };
+  return { result, playedIds, drawn, cleared, lost, destroyedJokers, cycled, saved };
 }
 
 export function canDiscard(r: RunState, ids: number[]): string | null {
@@ -349,6 +377,21 @@ function settle(r: RunState) {
       if (n > 0) lines.push({ label: JOKER_BY_ID[j.id].name + (j.id === 'mimic' ? ` (${eff.def.name} 흉내)` : ''), amount: n });
     }
   });
+  // 삼신할미: 이번 심판에서 가장 많이 계산된 카드의 분신
+  const births = countEffect(r.jokers, d => !!d.birth);
+  if (births > 0) {
+    const counted = Object.entries(r.scored)
+      .map(([id, n]) => ({ card: r.deck.find(c => c.id === Number(id)), n }))
+      .filter((x): x is { card: Card; n: number } => !!x.card)
+      .sort((a, b) => b.n - a.n || b.card.rank - a.card.rank || a.card.id - b.card.id);
+    const best = counted[0]?.card;
+    if (best) {
+      for (let k = 0; k < births; k++) {
+        r.deck.push({ id: r.nextId++, suit: best.suit, rank: best.rank, enh: best.enh });
+        lines.push({ label: `삼신할미: ${cardLabel(best)} 분신이 덱에 생겼다`, amount: 0, note: true });
+      }
+    }
+  }
   for (const j of r.jokers) JOKER_BY_ID[j.id].growOnClear?.(j, r.discardsUsed);
   r.luck = luck.s;
   r.money += lines.reduce((s, l) => s + l.amount, 0);

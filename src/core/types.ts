@@ -23,13 +23,13 @@ export const HAND_TYPES: readonly HandType[] = [
 ];
 
 export type JokerId =
-  | 'reaper' | 'mongdal' | 'water' | 'tall' | 'oneeye'
-  | 'child' | 'twins' | 'widower' | 'rooster' | 'incense'
-  | 'ducks' | 'egg' | 'fox' | 'maiden' | 'king'
-  | 'lovesick' | 'ribbon' | 'dark'
-  | 'scholar' | 'hungry' | 'totem' | 'bead' | 'crow'
-  | 'goblin' | 'toad' | 'pawn' | 'money' | 'rag'
-  | 'empty' | 'mimic';
+  | 'reaper' | 'mongdal' | 'tall' | 'oneeye' | 'twins'
+  | 'rooster' | 'incense' | 'ducks' | 'egg' | 'fox'
+  | 'maiden' | 'king' | 'hungry' | 'totem' | 'bead'
+  | 'crow' | 'goblin' | 'pawn' | 'money' | 'rag'
+  | 'empty' | 'mimic'
+  // 규칙을 비트는 귀신
+  | 'tal' | 'yangban' | 'yunhoe' | 'ureong' | 'changgwi' | 'samsin' | 'shadow' | 'bari';
 
 export interface JokerInst {
   uid: number;

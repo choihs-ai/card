@@ -103,19 +103,24 @@ function remember(r: RunState, ids: number[]) {
   history.set(r, h);
 }
 
-const KIND_ORDER: Record<string, number> = { chips: 0, cond: 0, mult: 1, econ: 1, special: 1, grow: 2, xmult: 3 };
+const KIND_ORDER: Record<string, number> = { chips: 0, cond: 0, mult: 1, econ: 1, special: 1, rule: 1, grow: 2, xmult: 3 };
 
 function arrange(jokers: JokerInst[]): JokerInst[] {
-  // 더하기 귀신은 왼쪽, 곱하기 귀신은 오른쪽. 장산범은 가장 센 곱하기 귀신 바로 왼쪽.
-  const rest = jokers.filter(j => j.id !== 'mimic');
+  // 더하기 귀신은 왼쪽, 곱하기 귀신은 오른쪽. 장산범은 가장 센 곱하기 귀신 바로 왼쪽,
+  // 그림자 귀신은 맨 오른쪽(바로 왼쪽의 곱하기 귀신을 흉내).
+  const rest = jokers.filter(j => j.id !== 'mimic' && j.id !== 'shadow');
   const sorted = [...rest].sort((a, b) => KIND_ORDER[JOKER_BY_ID[a.id].kind] - KIND_ORDER[JOKER_BY_ID[b.id].kind]);
   const mimic = jokers.find(j => j.id === 'mimic');
   if (mimic) sorted.splice(Math.max(0, sorted.length - 1), 0, mimic);
+  const shadow = jokers.find(j => j.id === 'shadow');
+  if (shadow) sorted.push(shadow);
   return sorted;
 }
 
-const ECON_VALUE: Partial<Record<JokerId, number>> = { goblin: 0.1, toad: 0.08, pawn: 0.06, money: 0.06, rag: 0.06 };
-const GROW_BONUS: Partial<Record<JokerId, number>> = { scholar: 0.12, hungry: 0.1, totem: 0.1, bead: 0.15, crow: 0.08, incense: 0.05 };
+const ECON_VALUE: Partial<Record<JokerId, number>> = { goblin: 0.1, pawn: 0.06, money: 0.06, rag: 0.06 };
+const GROW_BONUS: Partial<Record<JokerId, number>> = { yunhoe: 0.08, hungry: 0.1, totem: 0.1, bead: 0.15, crow: 0.08, incense: 0.05 };
+// 지난 손을 다시 계산하는 것만으로는 안 보이는 가치 (족보를 새로 만들어 주거나, 덱·판을 바꾸는 귀신)
+const RULE_VALUE: Partial<Record<JokerId, number>> = { tal: 0.35, yangban: 0.15, yunhoe: 0.06, ureong: 0.1, samsin: 0.1, bari: 0.15 };
 
 function lineupValue(r: RunState, jokers: JokerInst[]): number {
   const h = history.get(r) ?? [];
@@ -131,7 +136,7 @@ function lineupValue(r: RunState, jokers: JokerInst[]): number {
   }
   const avg = total / h.length;
   let bonus = 0;
-  for (const j of jokers) bonus += (ECON_VALUE[j.id] ?? 0) + (GROW_BONUS[j.id] ?? 0) * Math.max(0, 1 - r.ante / 8);
+  for (const j of jokers) bonus += (ECON_VALUE[j.id] ?? 0) + (RULE_VALUE[j.id] ?? 0) + (GROW_BONUS[j.id] ?? 0) * Math.max(0, 1 - r.ante / 8);
   return avg * (1 + bonus);
 }
 

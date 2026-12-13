@@ -1,9 +1,11 @@
 import type { Card, HandType, JokerId, JokerInst } from './types';
-import { hasSuit, isEven, isOdd } from './cards';
+import { hasSuit } from './cards';
 import { containsFlush, containsPair, containsStraight, containsTwoPair } from './hands';
 
 export type Rarity = 'common' | 'uncommon' | 'rare';
-export type JokerKind = 'chips' | 'mult' | 'xmult' | 'cond' | 'grow' | 'econ' | 'special';
+export type JokerKind = 'chips' | 'mult' | 'xmult' | 'cond' | 'grow' | 'econ' | 'special' | 'rule';
+// disguise: 탈 귀신, faceSame: 양반 귀신, wrap: 윤회 귀신, leftTwice: 창귀
+export type GhostRule = 'disguise' | 'faceSame' | 'wrap' | 'leftTwice';
 
 export interface ScoreCtx {
   type: HandType;
@@ -46,12 +48,17 @@ export interface JokerDef {
   discardCoins?(cards: Card[]): number;
   clearCoins?(rand: () => number): number;
   interestCap?: number;
+  // 판정·계산 규칙을 바꾸는 효과
+  rule?: GhostRule;
+  // 우렁각시: 손을 낸 뒤 가장 낮은 카드 1장을 덱 밑으로 보내고 새로 뽑는다
+  cycleLowest?: boolean;
+  // 삼신할미: 통과하면 가장 많이 계산된 카드의 분신
+  birth?: boolean;
+  // 바리데기: 지옥행 직전 내기 2번 (한 번 쓰면 떠난다)
+  save?: boolean;
   // 성장 귀신의 현재 상태를 보여 주는 문구
   status?(v: number): string;
 }
-
-const allColor = (cards: Card[], red: boolean) =>
-  cards.length > 0 && cards.every(c => (red ? hasSuit(c, 'H') || hasSuit(c, 'D') : hasSuit(c, 'S') || hasSuit(c, 'C')));
 
 const fmtX = (v: number) => '×' + (Math.round(v * 100) / 100).toString();
 
@@ -60,18 +67,12 @@ export const JOKERS: JokerDef[] = [
     desc: '공 +40', indep: (_c, e) => e.chips(40) },
   { id: 'mongdal', name: '몽달귀신', line: '장가도 못 가고 미련만 남았다', kind: 'chips', rarity: 'common', price: 5,
     desc: '남은 버리기 1회마다 공 +25', indep: (c, e) => { if (c.discardsLeft > 0) e.chips(25 * c.discardsLeft); } },
-  { id: 'water', name: '물귀신', line: '혼자는 못 간다', kind: 'chips', rarity: 'common', price: 4,
-    desc: '짝수 카드(2·4·6·8·10)가 계산될 때마다 공 +10', card: (_c, card, e) => { if (isEven(card.rank)) e.chips(10); } },
   { id: 'tall', name: '그슨대', line: '쳐다볼수록 키가 큰다', kind: 'chips', rarity: 'common', price: 5,
     desc: '족보에 스트레이트가 들어가면 공 +100', indep: (c, e) => { if (containsStraight(c.type)) e.chips(100); } },
   { id: 'oneeye', name: '외눈 도깨비', line: '하나만 본다', kind: 'chips', rarity: 'uncommon', price: 6,
     desc: 'A가 계산될 때마다 공 +20, 덕 +4', card: (_c, card, e) => { if (card.rank === 14) { e.chips(20); e.mult(4); } } },
-  { id: 'child', name: '동자신', line: '사탕 주면 도와준다', kind: 'mult', rarity: 'common', price: 4,
-    desc: '덕 +4', indep: (_c, e) => e.mult(4) },
   { id: 'twins', name: '쌍둥이 귀신', line: '둘이 같이 다녀야 무섭다', kind: 'mult', rarity: 'common', price: 4,
     desc: '족보에 페어가 들어가면 덕 +8', indep: (c, e) => { if (containsPair(c.type)) e.mult(8); } },
-  { id: 'widower', name: '홀아비 귀신', line: '홀수가 편하다', kind: 'mult', rarity: 'common', price: 4,
-    desc: '홀수 카드(A·3·5·7·9)가 계산될 때마다 덕 +2', card: (_c, card, e) => { if (isOdd(card.rank)) e.mult(2); } },
   { id: 'rooster', name: '새벽닭', line: '울기 전에 끝내라', kind: 'mult', rarity: 'common', price: 5,
     desc: '그 심판의 마지막 내기면 덕 +15', indep: (c, e) => { if (c.handsLeftAfter === 0) e.mult(15); } },
   { id: 'incense', name: '향불', line: '다 타면 끝', kind: 'mult', rarity: 'uncommon', price: 5, initV: 20,
@@ -89,17 +90,6 @@ export const JOKERS: JokerDef[] = [
     desc: '덕 ×1.5', indep: (_c, e) => e.xmult(1.5) },
   { id: 'king', name: '임금 귀신', line: '왕은 손에 쥐고 있어야 왕', kind: 'xmult', rarity: 'rare', price: 8,
     desc: '손패에 남은 K 1장마다 덕 ×1.5', held: (_c, card, e) => { if (card.rank === 13) e.xmult(1.5); } },
-  { id: 'lovesick', name: '상사병 귀신', line: '하트만 보면 설렌다', kind: 'cond', rarity: 'common', price: 5,
-    desc: '하트 카드가 계산될 때마다 덕 +3', card: (_c, card, e) => { if (hasSuit(card, 'H')) e.mult(3); } },
-  { id: 'ribbon', name: '빨간 댕기', line: '빨간 것만 좋아한다', kind: 'cond', rarity: 'common', price: 5,
-    desc: '낸 카드가 모두 빨간 무늬(♥♦)면 덕 +12', indep: (c, e) => { if (allColor(c.played, true)) e.mult(12); } },
-  { id: 'dark', name: '어둑시니', line: '어두울수록 커진다', kind: 'cond', rarity: 'common', price: 5,
-    desc: '낸 카드가 모두 검은 무늬(♠♣)면 공 +80', indep: (c, e) => { if (allColor(c.played, false)) e.chips(80); } },
-  { id: 'scholar', name: '서생 귀신', line: '과거 시험 준비 사백 년째', kind: 'grow', rarity: 'common', price: 5,
-    desc: '손을 낼 때마다 공 +3이 쌓인다',
-    indep: (c, e) => { if (c.v > 0) e.chips(c.v); },
-    growOnPlay: j => { j.v += 3; },
-    status: v => `지금 공 +${v}` },
   { id: 'hungry', name: '아귀', line: '버린 건 다 먹는다', kind: 'grow', rarity: 'common', price: 5,
     desc: '카드를 1장 버릴 때마다 공 +2가 쌓인다',
     indep: (c, e) => { if (c.v > 0) e.chips(c.v); },
@@ -122,8 +112,6 @@ export const JOKERS: JokerDef[] = [
     status: v => `지금 덕 ${fmtX(v)}` },
   { id: 'goblin', name: '도깨비', line: '금 나와라 뚝딱', kind: 'econ', rarity: 'common', price: 5,
     desc: '심판을 통과할 때 노잣돈 +3', clearCoins: () => 3 },
-  { id: 'toad', name: '업두꺼비', line: '집에 들면 복이 든다', kind: 'econ', rarity: 'common', price: 4,
-    desc: '심판을 통과할 때 1/4 확률로 노잣돈 +10', clearCoins: r => (r() < 0.25 ? 10 : 0) },
   { id: 'pawn', name: '저승 전당포', line: '이자는 성실하게 쳐준다', kind: 'econ', rarity: 'uncommon', price: 6,
     desc: '이자 상한 5 → 10', interestCap: 10 },
   { id: 'money', name: '돈귀신', line: '다이아만 보면 눈이 돌아간다', kind: 'econ', rarity: 'uncommon', price: 6,
@@ -135,6 +123,26 @@ export const JOKERS: JokerDef[] = [
     desc: '덱이 52장보다 적은 만큼 1장당 공 +4', indep: (c, e) => { const n = 52 - c.deckSize; if (n > 0) e.chips(4 * n); } },
   { id: 'mimic', name: '장산범', line: '네 목소리 좀 빌릴게', kind: 'special', rarity: 'rare', price: 10,
     desc: '바로 오른쪽 귀신의 효과를 흉내 낸다' },
+  // ---------- 규칙을 비트는 귀신 ----------
+  { id: 'tal', name: '탈 귀신', line: '얼굴만 바꾸면 남이지', kind: 'rule', rarity: 'rare', price: 8, rule: 'disguise',
+    desc: '맨 오른쪽에 낸 카드가 바로 왼쪽 카드로 둔갑한다 (숫자·무늬)' },
+  { id: 'yangban', name: '양반 귀신', line: '양반은 다 거기서 거기다', kind: 'rule', rarity: 'uncommon', price: 6, rule: 'faceSame',
+    desc: 'J·Q·K는 서로 같은 숫자로 친다 (페어·트리플·풀하우스·포카드)' },
+  { id: 'yunhoe', name: '윤회 귀신', line: '끝이 처음이고 처음이 끝이라', kind: 'rule', rarity: 'common', price: 5, rule: 'wrap',
+    desc: '스트레이트가 K·A·2처럼 돌아 이어져도 된다. 스트레이트를 낼 때마다 덕 +4가 쌓인다',
+    indep: (c, e) => { if (c.v > 0) e.mult(c.v); },
+    growOnPlay: (j, t) => { if (containsStraight(t)) j.v += 4; },
+    status: v => `지금 덕 +${v}` },
+  { id: 'ureong', name: '우렁각시', line: '안 보는 사이에 치워 둘게요', kind: 'rule', rarity: 'common', price: 4, cycleLowest: true,
+    desc: '손을 낼 때마다 남은 손패에서 가장 낮은 카드 1장을 덱 맨 밑으로 보내고 1장 더 뽑는다' },
+  { id: 'changgwi', name: '창귀', line: '앞장서는 건 내가 하지', kind: 'rule', rarity: 'uncommon', price: 6, rule: 'leftTwice',
+    desc: '맨 왼쪽에 낸 카드는 족보에 안 들어가도 계산되고, 한 번 더 계산된다' },
+  { id: 'samsin', name: '삼신할미', line: '귀한 것은 하나 더 점지해 주마', kind: 'rule', rarity: 'uncommon', price: 7, birth: true,
+    desc: '심판을 통과하면 그 심판에서 가장 많이 계산된 카드의 분신 1장이 덱에 생긴다' },
+  { id: 'shadow', name: '그림자 귀신', line: '앞사람 하는 대로 따라 한다', kind: 'special', rarity: 'rare', price: 9,
+    desc: '바로 왼쪽 귀신의 효과를 흉내 낸다' },
+  { id: 'bari', name: '바리데기', line: '저승길은 내가 잘 알아', kind: 'rule', rarity: 'uncommon', price: 6, save: true,
+    desc: '내기를 다 써도 업보를 못 갚으면 내기 2번을 더 얻어 온다. 한 번 쓰면 떠난다' },
 ];
 
 export const JOKER_BY_ID = Object.fromEntries(JOKERS.map(j => [j.id, j])) as Record<JokerId, JokerDef>;
@@ -143,13 +151,22 @@ export function newJoker(id: JokerId, uid: number): JokerInst {
   return { uid, id, v: JOKER_BY_ID[id].initV ?? 0 };
 }
 
-// 효과를 낼 정의와 상태. 장산범은 오른쪽 이웃의 것을 쓴다.
+// 효과를 낼 정의와 상태. 장산범은 오른쪽, 그림자 귀신은 왼쪽 이웃의 것을 쓴다.
+// 흉내 내는 귀신끼리는 서로 흉내 내지 못한다.
+const COPIERS = new Set<JokerId>(['mimic', 'shadow']);
 export function effective(jokers: JokerInst[], i: number): { def: JokerDef; v: number } | null {
   const j = jokers[i];
-  if (j.id !== 'mimic') return { def: JOKER_BY_ID[j.id], v: j.v };
-  const next = jokers[i + 1];
-  if (!next || next.id === 'mimic') return null;
-  return { def: JOKER_BY_ID[next.id], v: next.v };
+  if (!COPIERS.has(j.id)) return { def: JOKER_BY_ID[j.id], v: j.v };
+  const other = jokers[j.id === 'mimic' ? i + 1 : i - 1];
+  if (!other || COPIERS.has(other.id)) return null;
+  return { def: JOKER_BY_ID[other.id], v: other.v };
+}
+
+// 흉내까지 쳐서 이 줄에서 어떤 효과가 몇 번 나오는지 센다
+export function countEffect(jokers: JokerInst[], pred: (d: JokerDef) => boolean): number {
+  let n = 0;
+  jokers.forEach((_, i) => { const e = effective(jokers, i); if (e && pred(e.def)) n++; });
+  return n;
 }
 
 export function sellPrice(id: JokerId): number {
