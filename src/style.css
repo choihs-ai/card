@@ -398,7 +398,8 @@ svg { display: block; }
 .scene-next { position: absolute; right: 14px; bottom: 6px; font-size: 12px; color: var(--red); animation: blink 1s infinite; }
 @keyframes blink { 50% { opacity: 0; } }
 .scene-stage { position: absolute; left: 24px; right: 24px; top: 42%; text-align: center; font-family: var(--serif); font-size: 20px; color: var(--paper2); opacity: 0; transition: opacity .4s; white-space: pre-line; }
-.scene[data-bg=white] .scene-stage { color: var(--ink); }
+.scene[data-bg=white] .scene-stage,
+.scene[data-bg=hall] .scene-stage { color: var(--ink); }
 .scene-stage.show { opacity: 1; }
 .scene-skip { position: absolute; right: 12px; top: calc(var(--sat) + 10px); min-height: 44px; min-width: 44px; padding: 6px 14px; border-radius: 22px;
   background: rgba(28,26,23,.6); border: 1px solid var(--line); color: var(--paper); font-size: 13px; z-index: 2; }
