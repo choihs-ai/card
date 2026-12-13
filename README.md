@@ -6,6 +6,7 @@
 - 아이폰에서는 사파리 공유 → 홈 화면에 추가하면 주소창 없이 전체 화면으로 열린다.
 - 규칙, 수치, 화면 배치: [SPEC.md](SPEC.md)
 - 이야기와 대사: [STORY.md](STORY.md)
+- 흐름 시험(e2e)은 push마다 따로 도는 워크플로(`.github/workflows/e2e.yml`)가 돌린다. 배포를 막지는 않는다.
 
 ## 실행
 
@@ -14,8 +15,8 @@ npm install
 npm run dev        # 개발 서버
 npm test           # 단위 테스트 (족보, 공덕 계산, 판 흐름, 봇 연기 시험)
 npm run build      # 타입 검사 + dist/ 빌드
-npm run bot -- 1000 simple,smart   # 자동 플레이 봇 1000판씩, 심판별 도달률
-npm run build && npm run e2e       # 아이폰 화면 크기로 한 판 흐름 (Playwright 필요)
+npm run bot -- 1000 simple,smart,oath   # 자동 플레이 봇 1000판씩 (oath = 맹세를 쓰는 전략 봇)
+npm run build && npm run e2e            # 아이폰 화면 크기로 흐름 시험 (Playwright 1.63 필요)
 ```
 
 ## 구조
@@ -27,6 +28,8 @@ src/core/     규칙. DOM 없이 돌아간다 (봇과 테스트가 그대로 쓴
   scoring.ts    공덕 계산. 화면이 그대로 재생하는 단계 목록을 돌려준다
   jokers.ts     귀신 30종
   bosses.ts     대왕 8명
+  oath.ts       업경 앞 맹세 (족보 맹세, 깨면 업보 1.25배)
+  review.ts     주막 주인 훈수 (낸 손과 그때 낼 수 있었던 가장 센 손 비교)
   run.ts        한 판의 상태와 행동 (내기, 버리기, 정산, 주막, 꾸러미)
   balance.ts    수치 표
 src/art/      손으로 짠 SVG (카드, 귀신, 대왕, 인물, 배경)
