@@ -2,16 +2,15 @@ import type { App } from './app';
 import type { Card, JokerInst } from '../core/types';
 import {
   canDiscard, canPlay, cardById, discard, oldManActive, play, reorderHand, reorderJokers,
-  setSort, sellJoker, useConsumable, canUseConsumable, type PlayOutcome,
+  setSort, sellJoker, useConsumable, canUseConsumable, type PlayOutcome, type SettleLine,
 } from '../core/run';
-import { evaluateHand } from '../core/hands';
-import { baseFor, type ScoreStep } from '../core/scoring';
+import { baseFor, handTypeFor, type ScoreStep } from '../core/scoring';
 import { isDebuffed, BOSS_BY_ID, RULE_TEXT } from '../core/bosses';
 import { JOKER_BY_ID, sellPrice } from '../core/jokers';
 import { HAND_NAME, consumableDesc, consumableName } from '../core/consumables';
 import { MAX_SELECT, OLD_MAN_X } from '../core/balance';
 import { ghostSvg, oldManSvg } from '../art/ghosts';
-import { consumableSvg } from '../art/figures';
+import { consumableSvg, kingSvg, speakerSvg, type KingExpr } from '../art/figures';
 import { h, fmt, fmtMult, sleep, nextFrame } from './dom';
 import { cardEl, updateCardEl, ghostEl, oldManEl, itemEl, openSheet, closeSheet, popup, openDeckView, toast } from './widgets';
 import { sound } from '../audio/sound';
@@ -119,11 +118,17 @@ export function renderGame(app: App) {
   const top = h('div', { class: 'topbar' },
     h('div', { class: 'tb-left' },
       h('div', { class: 'tb-where' }, `${ANTE_NAME[r.ante - 1]} · ${r.boss ? BOSS_BY_ID[r.boss.id].name : BLIND_NAME[r.blind]}`),
-      h('div', { class: 'tb-score' }, h('span', {}, '공덕 '), roundScoreEl, h('span', { class: 'tb-target' }, ` / 업보 ${fmt(r.target)}`)),
+      h('div', { class: 'tb-score' }, h('span', {}, '공덕 '), roundScoreEl),
     ),
     h('div', { class: 'tb-right' }, moneyEl, h('button', { class: 'icon-btn', 'aria-label': '메뉴', onclick: () => openMenu() }, '≡')),
   );
-  const progress = h('div', { class: 'progress' }, h('div', { class: 'bar' }));
+  // 업보 장부: 공덕이 쌓이는 만큼 왼쪽부터 타 들어간다
+  const slipInk = h('div', { class: 'slip-text ink' });
+  const slipLight = h('div', { class: 'slip-text light' });
+  const slipBurn = h('div', { class: 'slip-burn' }, slipLight);
+  const slipEdge = h('div', { class: 'slip-edge' });
+  const slip = h('div', { class: 'slip' }, slipInk, slipBurn, slipEdge);
+  const judge = h('div', { class: 'judge', 'aria-hidden': 'true' });
   const ghosts = ghostRow(app, true, { showOldMan: oldManActive(r), onChange: () => refreshPreview() });
   const handName = h('div', { class: 'hand-name' }, '');
   const chipsEl = h('div', { class: 'chips' }, '0');
@@ -134,7 +139,7 @@ export function renderGame(app: App) {
     itemsEl,
   );
   const firstTime = r.ante === 1 && r.blind === 0 && r.stats.hands === 0 && r.handsLeft === 4;
-  const playzone = h('div', { class: 'playzone' }, h('div', { class: 'pz-result' }),
+  const playzone = h('div', { class: 'playzone' }, judge, h('div', { class: 'pz-result' }), h('div', { class: 'pz-ratio' }),
     firstTime ? h('div', { class: 'pz-hint' }, '카드를 눌러 5장까지 고른다.\n옆으로 끌면 순서가 바뀐다.\n공덕은 왼쪽 카드부터, 귀신도 왼쪽부터 센다.') : null);
   const bossbar = r.boss ? h('div', { class: 'bossbar' }, `${BOSS_BY_ID[r.boss.id].name} · ${r.boss.rules.map(x => x === 'byeonseong' && r.boss!.suit ? `${{ S: '♠', H: '♥', D: '♦', C: '♣' }[r.boss!.suit]} 무효` : RULE_TEXT[x]).join(' + ')}`) : null;
   const deckBtn = h('button', { class: 'deck-btn', onclick: () => { sound.play('ui-tap'); openDeckView(r.deck, r.draw); } });
@@ -148,7 +153,7 @@ export function renderGame(app: App) {
     h('div', { class: 'ctl-row main' }, discardBtn, playBtn),
   );
   const table = h('div', { class: 'table' });
-  const root = h('div', { class: 'game' }, top, progress, ghosts, board, playzone, bossbar, handzone, controls, table);
+  const root = h('div', { class: 'game' }, top, slip, ghosts, board, playzone, bossbar, handzone, controls, table);
   app.mount(root, 'game-wrap');
 
   // ----- 카드 배치 -----
@@ -339,6 +344,46 @@ export function renderGame(app: App) {
     void layoutHand();
   }
 
+  // ----- 업보 장부 -----
+  function setSlip(score: number) {
+    const p = Math.max(0, Math.min(1, score / r.target));
+    slip.style.setProperty('--slip-w', slip.clientWidth + 'px');
+    slipBurn.style.width = p * 100 + '%';
+    slipEdge.style.left = p * 100 + '%';
+    slipEdge.style.display = p > 0 && p < 1 ? '' : 'none';
+    const paid = p >= 1;
+    slip.classList.toggle('paid', paid);
+    const text = paid ? `업보 갚음 · ${fmt(score)} / ${fmt(r.target)}` : `업보 ${fmt(r.target)} · 남은 ${fmt(r.target - score)}`;
+    slipInk.textContent = text;
+    slipLight.textContent = text;
+  }
+
+  function embers(n: number, at?: number) {
+    const s = rel(slip);
+    for (let i = 0; i < n; i++) {
+      const e = h('div', { class: 'ember' + (Math.random() < 0.45 ? ' red' : '') });
+      const x = at !== undefined ? s.x + at * s.w + (Math.random() - 0.5) * 14 : s.x + Math.random() * s.w;
+      e.style.left = x + 'px';
+      e.style.top = s.y + s.h * (0.2 + Math.random() * 0.6) + 'px';
+      e.style.setProperty('--dx', (Math.random() - 0.5) * 50 + 'px');
+      e.style.setProperty('--dy', -(18 + Math.random() * 46) + 'px');
+      e.style.animationDuration = 0.6 + Math.random() * 0.8 + 's';
+      root.append(e);
+      setTimeout(() => e.remove(), 1600);
+    }
+  }
+
+  // ----- 판관 표정 -----
+  let judgeTimer = 0;
+  function setJudge(mood: KingExpr, hold = 1800) {
+    judge.innerHTML = r.boss ? kingSvg(r.boss.id, mood) : speakerSvg('saja', mood === 'shock' ? 'panic' : mood === 'smug' ? 'smug' : 'normal');
+    judge.classList.remove('react');
+    void judge.offsetWidth;
+    if (mood !== 'normal') judge.classList.add('react');
+    clearTimeout(judgeTimer);
+    if (mood !== 'normal') judgeTimer = window.setTimeout(() => { if (judge.isConnected) setJudge('normal'); }, hold);
+  }
+
   // ----- 상태 표시 -----
   function refreshPreview() {
     const ids = r.hand.filter(id => selected.includes(id));
@@ -347,10 +392,10 @@ export function renderGame(app: App) {
       chipsEl.textContent = '0';
       multEl.textContent = '0';
     } else {
-      const ev = evaluateHand(ids.map(id => cardById(r, id)));
-      const lv = r.levels[ev.type];
-      const base = baseFor(ev.type, lv, r.boss);
-      handName.textContent = `${HAND_NAME[ev.type]} Lv.${lv}`;
+      const type = handTypeFor(ids.map(id => cardById(r, id)), r.jokers);
+      const lv = r.levels[type];
+      const base = baseFor(type, lv, r.boss);
+      handName.textContent = `${HAND_NAME[type]} Lv.${lv}`;
       chipsEl.textContent = String(base.chips);
       multEl.textContent = String(base.mult);
     }
@@ -362,7 +407,7 @@ export function renderGame(app: App) {
     discardBtn.disabled = busy || !!derr;
     deckBtn.replaceChildren(h('span', { class: 'deck-stack' }), `${r.draw.length}/${r.deck.length}`);
     moneyEl.textContent = `${r.money}냥`;
-    (progress.firstChild as HTMLElement).style.width = Math.min(100, (r.roundScore / r.target) * 100) + '%';
+    if (!busy) setSlip(r.roundScore);
     if (r.boss?.rules.includes('taesan')) playBtn.title = '반드시 5장';
     drawItems();
   }
@@ -449,6 +494,7 @@ export function renderGame(app: App) {
     const heldBefore = r.hand.filter(id => !ids.includes(id));
     const snap = new Map(ids.map(id => [id, cardById(r, id)]));
     const out = play(r, ids);
+    if (out.cleared) r.uiPending = 'clear';
     app.save();
     selected = [];
     sound.play('card-play');
@@ -474,15 +520,44 @@ export function renderGame(app: App) {
     let semis = 0;
     const steps = res.steps;
     const ghostEls = [...ghosts.querySelectorAll<HTMLElement>('.ghost:not(.empty)')];
+    // 곱하기는 뒤로 갈수록 느리고 크게. 마지막 곱하기 앞에서는 반 박자 쉰다.
+    const xSteps = steps.map((s, i) => (s.kind === 'multx' ? i : -1)).filter(i => i >= 0);
+    const lastX = xSteps.length >= 2 ? xSteps[xSteps.length - 1] : -1;
+    let xk = 0;
     for (let i = 0; i < steps.length; i++) {
       const s = steps[i];
-      const d = Math.max(90, 230 - i * 12) / speed();
+      let d = Math.max(90, 230 - i * 12) / speed();
       if (s.kind === 'blocked') {
         handName.textContent = `${HAND_NAME[res.type]} · 같은 변명`;
         sound.play('stamp');
         popupAt(playzone, '같은 변명은 안 통한다', 'big red');
         await sleep(900 / speed());
         break;
+      }
+      if (s.kind === 'disguise' && res.disguised) {
+        // 탈 귀신: 맨 오른쪽 카드가 왼쪽 카드로 둔갑
+        const el = els.get(out.playedIds[s.index]);
+        if (el) {
+          updateCardEl(el, res.disguised, { debuffed: isDebuffed(res.disguised, r.boss) });
+          el.classList.remove('bump');
+          void el.offsetWidth;
+          el.classList.add('bump', 'masked');
+          const t = rel(el);
+          popup(root, t.x + t.w / 2, t.y - 4, '둔갑', 'mult');
+        }
+        sound.play('whoosh', { gain: 0.6, semitone: 5 });
+        await sleep(420 / speed());
+        continue;
+      }
+      if (s.kind === 'again') {
+        const el = els.get(out.playedIds[s.index]);
+        if (el) {
+          const t = rel(el);
+          popup(root, t.x + t.w / 2, t.y - 22, '한 번 더', 'again');
+        }
+        sound.play('card-pick', { semitone: 7 });
+        await sleep(200 / speed());
+        continue;
       }
       if (s.kind === 'base') {
         chipsEl.textContent = String(s.chips);
@@ -493,6 +568,16 @@ export function renderGame(app: App) {
         board.classList.remove('flash');
         continue;
       }
+      let xLevel = 0;
+      if (s.kind === 'multx') {
+        xLevel = xk++;
+        d *= 1 + 0.35 * Math.min(xLevel, 4);
+        if (i === lastX) {
+          board.classList.add('hold');
+          await sleep(420 / speed());
+          board.classList.remove('hold');
+        }
+      }
       const target = stepTarget(s, out.playedIds, heldIds, ghostEls);
       if (target) {
         target.classList.remove('bump');
@@ -500,7 +585,7 @@ export function renderGame(app: App) {
         target.classList.add('bump');
       }
       const label = s.kind === 'chips+' ? `+${s.value}` : s.kind === 'mult+' ? `+${s.value} 덕` : s.kind === 'multx' ? `×${fmtMult(s.value)}` : s.kind === 'coin' ? `+${s.value}냥` : '무효';
-      const cls = s.kind === 'chips+' ? 'chips' : s.kind === 'coin' ? 'coin' : s.kind === 'debuffed' ? 'dead' : 'mult';
+      const cls = s.kind === 'chips+' ? 'chips' : s.kind === 'coin' ? 'coin' : s.kind === 'debuffed' ? 'dead' : s.kind === 'multx' ? `mult x${Math.min(xLevel, 4)}` : 'mult';
       if (target) {
         const t = rel(target);
         const below = s.source === 'ghost' || s.source === 'oldman';
@@ -510,32 +595,71 @@ export function renderGame(app: App) {
       multEl.textContent = fmtMult(s.mult);
       if (s.kind === 'chips+') { sound.play('tick', { semitone: Math.min(12, semis++) }); chipsEl.classList.add('kick'); }
       else if (s.kind === 'mult+') { sound.play('mult-add', { semitone: Math.min(12, semis++) }); multEl.classList.add('kick'); }
-      else if (s.kind === 'multx') { sound.play('mult-x', { semitone: Math.min(12, semis++) * 0.5 }); multEl.classList.add('kick', 'heavy'); }
+      else if (s.kind === 'multx') {
+        sound.play('mult-x', { semitone: Math.min(12, xLevel * 2) });
+        if (xLevel >= 2) sound.play('stamp', { semitone: -7, gain: Math.min(1, 0.4 + 0.15 * xLevel) });
+        multEl.classList.add('kick', 'heavy');
+      }
       else if (s.kind === 'coin') sound.play('coin');
       else sound.play('card-unpick');
       await sleep(d);
       chipsEl.classList.remove('kick');
       multEl.classList.remove('kick', 'heavy');
     }
-    // 합계
+    // 합계: 이번 손이 업보에 비해 얼마나 컸는지에 따라 연출이 달라진다
     const result = playzone.querySelector('.pz-result') as HTMLElement;
-    result.textContent = fmt(res.score);
-    result.classList.add('show');
-    sound.play('stamp');
-    const big = res.score >= r.target;
-    if (big) {
-      board.classList.add('big');
-      if (app.settings.shake) {
-        root.classList.add('shake');
-        setTimeout(() => root.classList.remove('shake'), 320);
-      }
-      sound.play('mult-x', { semitone: -5, gain: 1.2 });
+    const ratioEl = playzone.querySelector('.pz-ratio') as HTMLElement;
+    const ratio = res.score / r.target;
+    const tier = res.blocked ? 'blocked' : ratio >= 3 ? 'huge' : ratio >= 1 ? 'big' : ratio < 0.12 ? 'weak' : 'normal';
+    if (tier === 'huge') {
+      board.classList.add('hold');
+      sound.play('whoosh');
+      await sleep(450 / speed());
+      board.classList.remove('hold');
     }
-    await countUp(roundScoreEl, scoreBefore, r.roundScore, 500 / speed());
-    (progress.firstChild as HTMLElement).style.width = Math.min(100, (r.roundScore / r.target) * 100) + '%';
+    result.textContent = fmt(res.score);
+    result.className = 'pz-result show ' + tier;
+    ratioEl.textContent = ratio >= 1 ? `업보의 ${ratio >= 10 ? Math.floor(ratio) : ratio.toFixed(1)}배` : '';
+    ratioEl.classList.toggle('show', ratio >= 1);
+    if (tier === 'weak') {
+      sound.play('stamp', { gain: 0.5 });
+      setJudge('smug');
+    } else if (tier === 'big' || tier === 'huge') {
+      board.classList.add('big');
+      sound.play('stamp', { semitone: -3, gain: 1.1 });
+      if (tier === 'huge') sound.play('gong', { semitone: 2, gain: 0.9 });
+      else sound.play('mult-x', { semitone: -5, gain: 1.1 });
+      if (app.settings.shake) {
+        const cls = tier === 'huge' ? 'shake-big' : 'shake';
+        root.classList.add(cls);
+        setTimeout(() => root.classList.remove(cls), tier === 'huge' ? 520 : 320);
+      }
+      setJudge('shock', tier === 'huge' ? 2600 : 1800);
+    } else {
+      sound.play('stamp');
+    }
+    // 공덕이 올라가는 동안 장부가 타 들어간다
+    const crossed = scoreBefore < r.target && r.roundScore >= r.target;
+    let burned = false;
+    let lastEmber = 0;
+    await countUp(roundScoreEl, scoreBefore, r.roundScore, (420 + 130 * Math.log10(Math.max(10, res.score))) / speed(), v => {
+      setSlip(v);
+      const now = performance.now();
+      if (v > scoreBefore && v < r.target && now - lastEmber > 60) {
+        lastEmber = now;
+        embers(2, Math.min(1, v / r.target));
+      }
+      if (crossed && !burned && v >= r.target) {
+        burned = true;
+        sound.play('burn');
+        embers(tier === 'huge' ? 46 : 26);
+      }
+    });
+    setSlip(r.roundScore);
     if (res.coins) moneyEl.textContent = `${r.money}냥`;
-    await sleep(350 / speed());
+    await sleep((tier === 'huge' ? 700 : 350) / speed());
     result.classList.remove('show');
+    ratioEl.classList.remove('show');
     board.classList.remove('big');
     // 도깨비불 꺼짐
     for (const id of res.broken) {
@@ -560,13 +684,15 @@ export function renderGame(app: App) {
     popup(root, z.x + z.w / 2, z.y + z.h / 2, text, cls);
   }
 
-  async function countUp(el: HTMLElement, from: number, to: number, ms: number) {
+  async function countUp(el: HTMLElement, from: number, to: number, ms: number, onTick?: (v: number) => void) {
     const t0 = performance.now();
     return new Promise<void>(res => {
       const tick = () => {
         const k = Math.min(1, (performance.now() - t0) / ms);
         const e = 1 - Math.pow(1 - k, 3);
-        el.textContent = fmt(from + (to - from) * e);
+        const v = from + (to - from) * e;
+        el.textContent = fmt(v);
+        onTick?.(v);
         if (k < 1) requestAnimationFrame(tick); else res();
       };
       tick();
@@ -595,11 +721,31 @@ export function renderGame(app: App) {
       await clearSequence();
       return;
     }
+    // 우렁각시: 가장 낮은 카드를 덱 밑으로
+    for (const id of out.cycled) {
+      const el = els.get(id);
+      if (!el) continue;
+      const t = rel(el);
+      popup(root, t.x + t.w / 2, t.y - 4, '우렁각시', 'coin');
+      el.classList.add('gone');
+      place(el, { ...deckPos(), r: 10 });
+      sound.play('card-discard', { gain: 0.5 });
+      await sleep(260 / speed());
+      el.remove();
+      els.delete(id);
+    }
     await layoutHand(out.drawn);
     chipsEl.textContent = '0';
     multEl.textContent = '0';
     handName.textContent = '';
+    if (out.saved) {
+      (ghosts as HTMLElement & { redraw?: () => void }).redraw?.();
+      sound.play('gong', { semitone: 5, gain: 0.8 });
+      void toast('바리데기가 내기 2번을 얻어 왔다');
+      setJudge('shock', 2500);
+    }
     if (out.lost) {
+      setJudge('smug', 5000);
       await sleep(400);
       root.classList.add('sink');
       sound.play('hell');
@@ -611,37 +757,18 @@ export function renderGame(app: App) {
   }
 
   async function clearSequence() {
+    setJudge('shock', 5000);
     const stamp = h('div', { class: 'big-stamp' }, '통과');
     root.append(stamp);
     sound.play(r.blind === 2 ? 'gong' : 'stamp');
-    await sleep(900);
+    await sleep(900 / speed());
     // 남은 손패 치우기
     for (const [, el] of els) { el.classList.add('gone'); place(el, { ...deckPos(), y: deckPos().y + 200 }); }
-    await sleep(300);
+    await sleep(300 / speed());
     const go = await app.afterClear();
     if (!go) return;
-    showLedger();
-  }
-
-  function showLedger() {
-    const lines = r.lastSettle;
-    const total = lines.reduce((s, l) => s + l.amount, 0);
-    const list = h('div', { class: 'ledger-lines' });
-    const panel = h('div', { class: 'ledger' },
-      h('h3', {}, '노잣돈 정산'),
-      list,
-      h('div', { class: 'ledger-total' }, h('span', {}, '합계'), h('b', {}, `+${total}냥`)),
-      h('button', { class: 'btn primary', onclick: () => { sound.play('ui-tap'); wrap.remove(); void app.toShop(); } }, '저승 주막으로'),
-    );
-    const wrap = h('div', { class: 'ledger-wrap' }, panel);
-    root.append(wrap);
-    void (async () => {
-      for (const l of lines) {
-        list.append(h('div', { class: 'ledger-line' }, h('span', {}, l.label), h('b', {}, `+${l.amount}`)));
-        sound.play('coin', { gain: 0.6 });
-        await sleep(180);
-      }
-    })();
+    await showLedger(r.lastSettle, speed());
+    await app.toShop();
   }
 
   // ----- 버리기 -----
@@ -675,12 +802,39 @@ export function renderGame(app: App) {
 
   // ----- 시작 -----
   measure();
+  setJudge('normal');
   refreshPreview();
   requestAnimationFrame(() => {
     measure();
     sound.play('shuffle');
     void layoutHand(r.hand);
   });
-  const onResize = () => { if (!root.isConnected) { window.removeEventListener('resize', onResize); return; } measure(); void layoutHand(); };
+  const onResize = () => { if (!root.isConnected) { window.removeEventListener('resize', onResize); return; } measure(); setSlip(r.roundScore); void layoutHand(); };
   window.addEventListener('resize', onResize);
+}
+
+// 노잣돈 정산 장부. 게임판 위에 띄우고, 닫으면 끝난다.
+export function showLedger(lines: SettleLine[], speed = 1): Promise<void> {
+  return new Promise(resolve => {
+    const total = lines.reduce((s, l) => s + l.amount, 0);
+    const list = h('div', { class: 'ledger-lines' });
+    const wrap = h('div', { class: 'ledger-wrap' });
+    const panel = h('div', { class: 'ledger' },
+      h('h3', {}, '노잣돈 정산'),
+      list,
+      h('div', { class: 'ledger-total' }, h('span', {}, '합계'), h('b', {}, `+${total}냥`)),
+      h('button', { class: 'btn primary', onclick: () => { sound.play('ui-tap'); wrap.remove(); resolve(); } }, '저승 주막으로'),
+    );
+    wrap.append(panel);
+    document.getElementById('app')!.append(wrap);
+    void (async () => {
+      for (const l of lines) {
+        list.append(l.note
+          ? h('div', { class: 'ledger-note' }, l.label)
+          : h('div', { class: 'ledger-line' }, h('span', {}, l.label), h('b', {}, `+${l.amount}`)));
+        sound.play('coin', { gain: 0.6 });
+        await sleep(180 / speed);
+      }
+    })();
+  });
 }

@@ -12,7 +12,7 @@ import { ghostSvg } from '../art/ghosts';
 import { cardFaceSvg } from '../art/cards';
 import { confirmDialog, promptSeed, toast, openSheet, closeSheet } from './widgets';
 import { ENDING, OPENING, REVEAL_FULL } from '../story/script';
-import { clearStats, loadStats } from './storage';
+import { clearStats, droppedOldRun, loadStats, markOldRunNoticed } from './storage';
 import { ghostRow } from './game';
 
 const tap = () => sound.play('ui-tap');
@@ -46,6 +46,10 @@ export function renderMenu(app: App) {
     h('p', { class: 'foot' }, app.stats.runs > 0 ? `${app.stats.runs}번 죽었고 ${app.stats.wins}번 살아났다` : '아이폰은 공유 → 홈 화면에 추가하면 전체 화면'),
   );
   app.mount(el, 'menu-screen');
+  if (droppedOldRun) {
+    void toast('귀신 개편으로 진행 중이던 판은 정리했다');
+    markOldRunNoticed();
+  }
 }
 
 // ---------- 심판 선택 ----------

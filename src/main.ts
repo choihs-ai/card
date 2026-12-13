@@ -10,5 +10,5 @@ app.goMenu();
 // iOS 사파리: 핀치 확대 막기 (두 번 탭 확대는 CSS touch-action으로 막는다)
 document.addEventListener('gesturestart', e => e.preventDefault());
 
-// 테스트에서 상태를 들여다보기 위한 손잡이
-(window as unknown as { __app: App }).__app = app;
+// 자동 시험에서만 상태를 들여다보는 손잡이 (주소에 ?e2e 를 붙였을 때)
+if (import.meta.env.DEV || new URLSearchParams(location.search).has('e2e')) (window as unknown as { __app: App }).__app = app;

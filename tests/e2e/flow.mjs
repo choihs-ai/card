@@ -7,7 +7,7 @@ import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 
 const PORT = 4179;
-const BASE = `http://localhost:${PORT}/card/`;
+const BASE = `http://localhost:${PORT}/card/?e2e`;
 const SHOTS = new URL('./shots/', import.meta.url).pathname;
 mkdirSync(SHOTS, { recursive: true });
 
@@ -234,6 +234,99 @@ try {
     const wins = await page.evaluate(() => window.__app.stats.wins);
     check('환생하면 판결문과 승리 기록', wins === 1, String(wins));
     check('이야기 흐름 콘솔 오류 없음', errors.length === 0, errors.slice(0, 3).join(' | '));
+    await ctx.close();
+  }
+
+  // 이어하기: 정산 장부·지옥행 장면·엔딩 도중에 앱을 닫았다가 다시 열기
+  {
+    const ctx = await browser.newContext({ ...devices['iPhone 13'], deviceScaleFactor: 1 });
+    const page = await ctx.newPage();
+    const errors = [];
+    page.on('pageerror', e => errors.push(String(e)));
+    const reopen = async () => {
+      await page.reload();
+      await page.getByRole('button', { name: '이어하기' }).tap();
+    };
+    const playOne = async (n = 1) => {
+      await page.waitForSelector('.game');
+      await page.waitForTimeout(900);
+      for (let i = 0; i < n; i++) await page.locator('.table .card').nth(i).tap();
+      await page.locator('.btn.play').tap();
+    };
+    await page.goto(BASE);
+    await page.waitForTimeout(300);
+    await page.getByRole('button', { name: '새 판' }).tap();
+    await page.waitForSelector('.scene');
+    await page.locator('.scene-skip').tap();
+    await page.getByRole('button', { name: '심판 받기' }).tap();
+    await page.waitForSelector('.game');
+    await page.evaluate(() => { window.__app.run.target = 1; });
+    await playOne();
+    await page.waitForSelector('.ledger', { timeout: 20000 });
+    const m1 = await page.evaluate(() => window.__app.run.money);
+    await reopen();
+    await page.waitForSelector('.ledger', { timeout: 8000 }).catch(() => {});
+    check('정산 도중 닫아도 장부가 다시 나온다', await page.locator('.ledger').count() === 1);
+    await page.getByRole('button', { name: '저승 주막으로' }).tap();
+    await page.waitForSelector('.shop');
+    const m2 = await page.evaluate(() => window.__app.run.money);
+    check('다시 열어도 노잣돈을 두 번 받지 않는다', m1 === m2, `${m1} → ${m2}`);
+    const pend = await page.evaluate(() => JSON.parse(localStorage.getItem('nojat.v1.run')).uiPending ?? null);
+    check('주막에 들어가면 미뤄 둔 연출 표시가 지워진다', pend === null, String(pend));
+
+    // 지옥행 장면 도중에 닫기
+    await page.getByRole('button', { name: '다음 심판으로' }).tap();
+    await page.getByRole('button', { name: '심판 받기' }).tap();
+    await page.waitForSelector('.game');
+    await page.evaluate(() => { window.__app.run.handsLeft = 1; window.__app.run.target = 1e9; });
+    await playOne();
+    await page.waitForSelector('.scene', { timeout: 20000 });
+    await reopen();
+    await page.waitForSelector('.scene', { timeout: 8000 }).catch(() => {});
+    check('지옥행 장면 도중 닫아도 장면부터 다시', await page.locator('.scene').count() === 1);
+    await page.locator('.scene-skip').tap();
+    await page.waitForSelector('.verdict', { timeout: 8000 });
+    const lostSaved = await page.evaluate(() => localStorage.getItem('nojat.v1.run'));
+    check('판결문이 나오면 진행 저장이 지워진다', lostSaved === null);
+
+    // 엔딩 도중에 닫기
+    await page.getByRole('button', { name: '메인으로' }).tap().catch(() => {});
+    await page.goto(BASE);
+    await page.getByRole('button', { name: '새 판' }).tap();
+    await page.waitForSelector('.scene');
+    await page.locator('.scene-skip').tap();
+    await page.waitForSelector('.blind-screen');
+    await page.evaluate(() => { const r = window.__app.run; r.ante = 8; r.blind = 2; window.__app.save(); });
+    await reopen();
+    await page.getByRole('button', { name: '심판 받기' }).tap();
+    await page.waitForSelector('.scene');
+    await page.locator('.scene-skip').tap();
+    await page.waitForSelector('.game');
+    await page.evaluate(() => { window.__app.run.target = 1; });
+    await playOne(5);
+    await page.waitForSelector('.scene', { timeout: 20000 });
+    const wins0 = await page.evaluate(() => window.__app.stats.wins);
+    await reopen();
+    await page.waitForSelector('.scene', { timeout: 8000 }).catch(() => {});
+    const endBg = await page.$eval('.scene', e => e.dataset.bg).catch(() => '');
+    check('엔딩 도중 닫아도 엔딩부터 다시', !!endBg, endBg);
+    for (let k = 0; k < 4; k++) {
+      await page.waitForTimeout(400);
+      const sk = page.locator('.scene-skip');
+      if (await sk.count()) await sk.first().tap().catch(() => {});
+    }
+    await page.waitForSelector('.verdict.won', { timeout: 10000 });
+    const wins1 = await page.evaluate(() => window.__app.stats.wins);
+    check('환생은 한 번만 기록된다', wins1 === wins0 + 1, `${wins0} → ${wins1}`);
+
+    // 이전 버전 저장은 지우고 알려 준다
+    await page.evaluate(() => localStorage.setItem('nojat.v1.run', JSON.stringify({ version: 1, phase: 'round' })));
+    await page.reload();
+    await page.waitForTimeout(500);
+    const oldGone = await page.evaluate(() => localStorage.getItem('nojat.v1.run'));
+    const contBtn = await page.getByRole('button', { name: '이어하기' }).count();
+    check('이전 버전 판은 지우고 이어하기를 숨긴다', oldGone === null && contBtn === 0, `${oldGone} / ${contBtn}`);
+    check('이어하기 흐름 콘솔 오류 없음', errors.length === 0, errors.slice(0, 3).join(' | '));
     await ctx.close();
   }
 } catch (e) {

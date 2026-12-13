@@ -5,38 +5,66 @@ import { INK as I, PAPER as P, RED as R } from './palette';
 import { suitSvg } from './cards';
 
 // ---------- 대왕 (80x90 반신) ----------
-function kingBase(robe: string, beard: string, item: string): string {
+// 표정: normal(근엄), shock(놀람: 큰 공덕), smug(비웃음: 약한 손)
+export type KingExpr = 'normal' | 'shock' | 'smug';
+type BeardKind = 'long' | 'short' | 'none';
+
+const BEARD: Record<BeardKind, string> = {
+  long: `<path d="M31 44C32 56 36 64 40 68 44 64 48 56 49 44 45 47 35 47 31 44Z" fill="${I}"/>`,
+  short: `<path d="M33 46C35 52 45 52 47 46 43 48 37 48 33 46Z" fill="${I}"/><path d="M34 43c2-1 4-1 6 0 2-1 4-1 6 0" stroke="${I}" stroke-width="1.6" fill="none"/>`,
+  none: '',
+};
+
+function kingFace(beard: BeardKind, expr: KingExpr): string {
+  // 수염 위에 그리는 입은 종이색 선, 맨얼굴이면 먹색 선
+  const onBeard = beard !== 'none';
+  const line = onBeard ? P : I;
+  if (expr === 'shock') {
+    return `<circle cx="33" cy="35" r="2.8" fill="${P}" stroke="${I}" stroke-width="1.6"/><circle cx="47" cy="35" r="2.8" fill="${P}" stroke="${I}" stroke-width="1.6"/>
+      <circle cx="33" cy="35" r="1" fill="${I}"/><circle cx="47" cy="35" r="1" fill="${I}"/>
+      <path d="M29 28c2-2.4 6-2.4 8-.6M43 27.4c2-1.8 6-1.8 8 .6" stroke="${I}" stroke-width="2" fill="none" stroke-linecap="round"/>
+      ${BEARD[beard]}
+      <ellipse cx="40" cy="48" rx="3" ry="3.8" fill="${R}" stroke="${onBeard ? P : I}" stroke-width="1.4"/>
+      <path d="M55 31c2.4 2.4 2.4 6 0 8.4" stroke="${R}" stroke-width="1.8" fill="none" stroke-linecap="round"/>`;
+  }
+  if (expr === 'smug') {
+    return `<path d="M29.6 34.4h6.8M43.6 34.4h6.8" stroke="${I}" stroke-width="2" stroke-linecap="round"/>
+      <circle cx="33.4" cy="36" r="1.1" fill="${I}"/><circle cx="47.4" cy="36" r="1.1" fill="${I}"/>
+      <path d="M29 29.6c2-1.8 5-2 7.4-.8M44 31.4l6-.4" stroke="${I}" stroke-width="2.2" fill="none" stroke-linecap="round"/>
+      ${BEARD[beard]}
+      <path d="M35 47.4c3 1.8 7 1.6 10.4-1.8" stroke="${line}" stroke-width="1.8" fill="none" stroke-linecap="round"/>`;
+  }
+  return `<path d="M30 34.5c2-1.6 4.4-1.6 6 0M44 34.5c2-1.6 4.4-1.6 6 0" stroke="${I}" stroke-width="2" fill="none" stroke-linecap="round"/>
+    <path d="M30 30l6 1.6M50 30l-6 1.6" stroke="${I}" stroke-width="2.4" stroke-linecap="round"/>
+    ${BEARD[beard]}${beard === 'none' ? `<path d="M35 46h10" stroke="${I}" stroke-width="2"/>` : ''}`;
+}
+
+function kingBase(robe: string, beard: BeardKind, item: string, expr: KingExpr): string {
   return `<svg viewBox="0 0 80 90" xmlns="http://www.w3.org/2000/svg" class="fig-svg">
     <path d="M10 90C12 66 24 56 40 56S68 66 70 90Z" fill="${robe}"/>
     <path d="M32 57 40 70 48 57" fill="none" stroke="${P}" stroke-width="2.4"/>
     <rect x="22" y="70" width="36" height="5" fill="${I}" opacity=".5"/>
     <ellipse cx="40" cy="38" rx="13" ry="15" fill="${P}" stroke="${I}" stroke-width="2"/>
-    <path d="M30 34.5c2-1.6 4.4-1.6 6 0M44 34.5c2-1.6 4.4-1.6 6 0" stroke="${I}" stroke-width="2" fill="none" stroke-linecap="round"/>
-    <path d="M30 30l6 1.6M50 30l-6 1.6" stroke="${I}" stroke-width="2.4" stroke-linecap="round"/>
-    ${beard}
+    ${kingFace(beard, expr)}
     <path d="M24 22h32v-5H24Z" fill="${I}"/><path d="M19 17h42v-3H19Z" fill="${I}"/>
     ${[22, 27, 32, 37, 42, 47, 52, 57].map(x => `<path d="M${x} 17v8" stroke="${I}" stroke-width="1"/><circle cx="${x}" cy="26" r="1.4" fill="${R}"/>`).join('')}
     ${item}
   </svg>`;
 }
 
-const beardLong = `<path d="M31 44C32 56 36 64 40 68 44 64 48 56 49 44 45 47 35 47 31 44Z" fill="${I}"/>`;
-const beardShort = `<path d="M33 46C35 52 45 52 47 46 43 48 37 48 33 46Z" fill="${I}"/><path d="M34 43c2-1 4-1 6 0 2-1 4-1 6 0" stroke="${I}" stroke-width="1.6" fill="none"/>`;
-const mouthStern = `<path d="M35 46h10" stroke="${I}" stroke-width="2"/>`;
-
-const KING_ART: Record<BossId, () => string> = {
-  jingwang: () => kingBase(I, beardShort, `<rect x="58" y="58" width="14" height="22" fill="${P}" stroke="${I}" stroke-width="1.4"/><path d="M61 63h8M61 67h8M61 71h6" stroke="${R}" stroke-width="1.2"/>`),
-  chogang: () => kingBase(R, beardLong, `<path d="M4 82c5-3 9-3 14 0s9 3 14 0M48 82c5-3 9-3 14 0s9 3 14 0" stroke="${I}" stroke-width="2.4" fill="none"/>`),
-  songje: () => kingBase(I, mouthStern, `<rect x="56" y="62" width="16" height="16" fill="${R}"/><path d="M58 64l12 12" stroke="${P}" stroke-width="2"/>`),
-  ogwan: () => kingBase(R, beardShort, `<path d="M62 54v26M52 60h20" stroke="${I}" stroke-width="2"/><path d="M50 60l-3 8h10Z M74 60l-3 8h10Z" fill="${I}"/>`),
-  yeomra: () => kingBase(R, beardLong, `<circle cx="64" cy="70" r="10" fill="${P}" stroke="${I}" stroke-width="2.4"/><path d="M58 66c3-3 7-3 10 0" stroke="${R}" stroke-width="1.6" fill="none"/>`),
-  byeonseong: () => kingBase(I, beardShort, `<g transform="translate(55 62)">${suitSvg('C', 0, 0, 16, R)}</g>`),
-  taesan: () => kingBase(R, mouthStern, `<path d="M50 84 62 60 74 84Z" fill="${I}"/><path d="M58 68 62 60 66 68" fill="${P}"/>`),
-  jeonryun: () => kingBase(I, beardLong, `<circle cx="64" cy="72" r="11" fill="none" stroke="${R}" stroke-width="2.4"/>${[0, 45, 90, 135].map(a => `<path d="M64 72l${Math.cos(a * Math.PI / 180) * 11} ${Math.sin(a * Math.PI / 180) * 11}M64 72l${-Math.cos(a * Math.PI / 180) * 11} ${-Math.sin(a * Math.PI / 180) * 11}" stroke="${R}" stroke-width="1.4"/>`).join('')}`),
+const KING_ART: Record<BossId, (e: KingExpr) => string> = {
+  jingwang: e => kingBase(I, 'short', `<rect x="58" y="58" width="14" height="22" fill="${P}" stroke="${I}" stroke-width="1.4"/><path d="M61 63h8M61 67h8M61 71h6" stroke="${R}" stroke-width="1.2"/>`, e),
+  chogang: e => kingBase(R, 'long', `<path d="M4 82c5-3 9-3 14 0s9 3 14 0M48 82c5-3 9-3 14 0s9 3 14 0" stroke="${I}" stroke-width="2.4" fill="none"/>`, e),
+  songje: e => kingBase(I, 'none', `<rect x="56" y="62" width="16" height="16" fill="${R}"/><path d="M58 64l12 12" stroke="${P}" stroke-width="2"/>`, e),
+  ogwan: e => kingBase(R, 'short', `<path d="M62 54v26M52 60h20" stroke="${I}" stroke-width="2"/><path d="M50 60l-3 8h10Z M74 60l-3 8h10Z" fill="${I}"/>`, e),
+  yeomra: e => kingBase(R, 'long', `<circle cx="64" cy="70" r="10" fill="${P}" stroke="${I}" stroke-width="2.4"/><path d="M58 66c3-3 7-3 10 0" stroke="${R}" stroke-width="1.6" fill="none"/>`, e),
+  byeonseong: e => kingBase(I, 'short', `<g transform="translate(55 62)">${suitSvg('C', 0, 0, 16, R)}</g>`, e),
+  taesan: e => kingBase(R, 'none', `<path d="M50 84 62 60 74 84Z" fill="${I}"/><path d="M58 68 62 60 66 68" fill="${P}"/>`, e),
+  jeonryun: e => kingBase(I, 'long', `<circle cx="64" cy="72" r="11" fill="none" stroke="${R}" stroke-width="2.4"/>${[0, 45, 90, 135].map(a => `<path d="M64 72l${Math.cos(a * Math.PI / 180) * 11} ${Math.sin(a * Math.PI / 180) * 11}M64 72l${-Math.cos(a * Math.PI / 180) * 11} ${-Math.sin(a * Math.PI / 180) * 11}" stroke="${R}" stroke-width="1.4"/>`).join('')}`, e),
 };
 
-export function kingSvg(id: BossId): string {
-  return KING_ART[id]();
+export function kingSvg(id: BossId, expr: KingExpr = 'normal'): string {
+  return KING_ART[id](expr);
 }
 
 // ---------- 이야기 인물 (80x90) ----------
@@ -74,13 +102,16 @@ function grandma(expr: Expr, visor = false): string {
 
 function saja(expr: Expr): string {
   const panic = expr === 'panic';
+  const smug = expr === 'smug';
   return `<svg viewBox="0 0 80 90" xmlns="http://www.w3.org/2000/svg" class="fig-svg">
     <path d="M14 90C16 70 26 60 40 60S64 70 66 90Z" fill="${I}"/>
     <ellipse cx="40" cy="42" rx="12" ry="14" fill="${P}" stroke="${I}" stroke-width="2"/>
     <path d="M14 29c8-4 44-4 52 0-6 4-46 4-52 0Z" fill="${I}"/><path d="M29 28c0-12 22-12 22 0Z" fill="${I}"/>
     ${panic
       ? `<circle cx="35" cy="41" r="2.4" fill="none" stroke="${I}" stroke-width="1.6"/><circle cx="45" cy="41" r="2.4" fill="none" stroke="${I}" stroke-width="1.6"/><ellipse cx="40" cy="50" rx="3" ry="2.4" fill="${I}"/><path d="M53 36c2 2 2 5 0 7" stroke="${R}" stroke-width="1.6" fill="none"/><path d="M31 36l6-1.6M49 36l-6-1.6" stroke="${I}" stroke-width="1.6"/>`
-      : `<path d="M33 41.5h4M43 41.5h4" stroke="${I}" stroke-width="2" stroke-linecap="round"/><path d="M36 49c2.6 1.4 5.4 1.4 8 0" stroke="${I}" stroke-width="1.6" fill="none"/>`}
+      : smug
+        ? `<path d="M32.6 40.6h5M42.6 40.6h5" stroke="${I}" stroke-width="2" stroke-linecap="round"/><circle cx="35" cy="42.2" r="1" fill="${I}"/><circle cx="45" cy="42.2" r="1" fill="${I}"/><path d="M35 49c3 1.6 6.4 1.2 9-1.6" stroke="${I}" stroke-width="1.8" fill="none" stroke-linecap="round"/>`
+        : `<path d="M33 41.5h4M43 41.5h4" stroke="${I}" stroke-width="2" stroke-linecap="round"/><path d="M36 49c2.6 1.4 5.4 1.4 8 0" stroke="${I}" stroke-width="1.6" fill="none"/>`}
     <rect x="50" y="64" width="16" height="20" fill="${P}" stroke="${I}" stroke-width="1.4" transform="rotate(-8 58 74)"/>
     <path d="M53 69h10M53 73h10M53 77h7" stroke="${R}" stroke-width="1.2" transform="rotate(-8 58 74)"/>
   </svg>`;

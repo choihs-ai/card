@@ -10,7 +10,7 @@ import { clearRun, loadRun, loadSettings, loadStats, saveRun, saveSettings, save
 import { closeSheet } from './widgets';
 import { sound } from '../audio/sound';
 import { renderMenu, renderBlind, renderResult, renderSettings, renderRecords } from './screens';
-import { renderGame } from './game';
+import { renderGame, showLedger } from './game';
 import { renderShop } from './shop';
 
 export class App {
@@ -67,9 +67,27 @@ export class App {
     if (!r) return this.goMenu();
     this.run = r;
     if (r.phase === 'round') renderGame(this);
+    else if (r.phase === 'shop' && r.uiPending === 'clear') void this.resumeClear();
     else if (r.phase === 'shop') renderShop(this);
     else if (r.phase === 'blind') renderBlind(this);
-    else this.goMenu();
+    // 엔딩·지옥행 장면 도중에 닫혔던 판: 장면을 다시 보여 주고 판결문으로
+    else if (r.phase === 'won') void this.resumeEnd();
+    else void this.afterLose();
+  }
+
+  // 통과 직후(대왕 대사, 정산, 주막 장면) 도중에 닫혔던 판
+  async resumeClear() {
+    this.screen.replaceChildren();
+    const go = await this.afterClear();
+    if (!go) return;
+    await showLedger(this.run!.lastSettle, this.settings.speed);
+    await this.toShop();
+  }
+
+  async resumeEnd() {
+    this.screen.replaceChildren();
+    await this.scene(ENDING.lines, ENDING.bg, 'ending');
+    this.finishRun(true);
   }
 
   async startRun(seed?: string) {
@@ -127,6 +145,8 @@ export class App {
         if (first) { this.stats.revealSeen = true; this.saveStats(); }
       }
     }
+    r.uiPending = null;
+    this.save();
     renderShop(this);
   }
 

@@ -3,7 +3,8 @@
 
 export type SoundName =
   | 'card-draw' | 'card-pick' | 'card-unpick' | 'card-play' | 'card-discard' | 'shuffle'
-  | 'tick' | 'mult-add' | 'mult-x' | 'flame-out' | 'coin' | 'buy' | 'stamp' | 'gong' | 'hell' | 'ui-tap';
+  | 'tick' | 'mult-add' | 'mult-x' | 'flame-out' | 'coin' | 'buy' | 'stamp' | 'gong' | 'hell' | 'ui-tap'
+  | 'burn' | 'whoosh';
 
 interface PlayOpts { semitone?: number; gain?: number; delay?: number }
 
@@ -182,6 +183,18 @@ class SoundBank {
         break;
       case 'ui-tap':
         this.burst(t, 0.012, 0.35 * g, [this.filt('highpass', 5500 * p, 0.7)], 0.001);
+        break;
+      case 'burn': {
+        // 종이 타는 소리: 낮게 부푸는 바람 소리 위에 불규칙한 탁탁 소리
+        this.burst(t, 1.1, 0.45 * g, [this.filt('lowpass', 900 * p, 0.7, t, 220, 1.0)], 0.18);
+        for (let i = 0; i < 16; i++) {
+          const at = t + Math.pow(Math.random(), 1.6) * 1.0;
+          this.burst(at, 0.006 + Math.random() * 0.012, (0.2 + Math.random() * 0.45) * g, [this.filt('highpass', (1800 + Math.random() * 3800) * p, 0.8)], 0.001);
+        }
+        break;
+      }
+      case 'whoosh':
+        this.burst(t, 0.5, 0.55 * g, [this.filt('bandpass', 320 * p, 1.4, t, 2600 * p, 0.45)], 0.3);
         break;
     }
   }
