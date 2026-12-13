@@ -6,6 +6,8 @@ import { BOSS_BY_ID, RULE_TEXT } from '../core/bosses';
 import { upcomingBoss, suitName } from '../core/run';
 import { JOKERS, JOKER_BY_ID } from '../core/jokers';
 import { HAND_NAME } from '../core/consumables';
+import { currentReview } from '../core/review';
+import { missSummary } from './advice';
 import { HAND_TYPES } from '../core/types';
 import { kingSvg } from '../art/figures';
 import { ghostSvg } from '../art/ghosts';
@@ -92,6 +94,8 @@ export function renderResult(app: App) {
   const r = res.run;
   const mostHand = HAND_TYPES.reduce((a, b) => (r.stats.handCounts[b] > r.stats.handCounts[a] ? b : a), 'high');
   const best = r.stats.bestHandCards;
+  // 진 판이면, 떨어진 심판에서 가장 아까웠던 손
+  const miss = res.won ? null : currentReview(r)?.miss ?? null;
   const el = h('div', { class: 'verdict' + (res.won ? ' won' : ' lost') },
     h('div', { class: 'scroll' },
       h('div', { class: 'v-kind' }, '판 결 문'),
@@ -100,6 +104,7 @@ export function renderResult(app: App) {
       h('dl', {},
         h('dt', {}, '최고 한 손'), h('dd', {}, r.stats.bestHandType ? `${fmt(r.stats.bestHand)} · ${HAND_NAME[r.stats.bestHandType]}` : '없음'),
         h('dt', {}, '많이 낸 족보'), h('dd', {}, r.stats.hands ? `${HAND_NAME[mostHand]} ${r.stats.handCounts[mostHand]}번` : '없음'),
+        ...(miss ? [h('dt', {}, '아까운 한 수'), h('dd', { class: 'v-miss' }, missSummary(miss))] : []),
         h('dt', {}, '데리고 다닌 귀신'), h('dd', {}, r.stats.boughtJokers.length ? [...new Set(r.stats.boughtJokers)].map(id => JOKER_BY_ID[id].name).join(', ') : '없음'),
         h('dt', {}, '시드'), h('dd', {}, r.seed, ' ', h('button', { class: 'btn tiny', onclick: async () => { try { await navigator.clipboard.writeText(r.seed); void toast('시드를 복사했다'); } catch { void toast(r.seed); } } }, '복사')),
       ),

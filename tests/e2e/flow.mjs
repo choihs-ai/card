@@ -21,6 +21,15 @@ await new Promise((res, rej) => {
 const results = [];
 const check = (name, ok, info = '') => { results.push({ name, ok, info }); console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${info ? ' — ' + info : ''}`); };
 
+// 보이는 글자 중 11px보다 작은 것 (SVG 안 글자는 그림이라 뺀다)
+const tinyText = page => page.$$eval('body *', els => els.filter(e => {
+  if (e.closest('svg')) return false;
+  if (![...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim())) return false;
+  const r = e.getBoundingClientRect();
+  if (!r.width || !r.height) return false;
+  return parseFloat(getComputedStyle(e).fontSize) < 11;
+}).map(e => `${e.className || e.tagName}:${getComputedStyle(e).fontSize}`));
+
 const sizes = [
   ['iPhone SE 2·3세대 (375×667)', { ...devices['iPhone 8'] }],
   ['iPhone 13', { ...devices['iPhone 13'] }],
@@ -65,6 +74,8 @@ try {
     check(`${label}: 버튼 44px 이상`, smallButtons.length === 0, smallButtons.join(','));
     const overflow = await page.$eval('.game', g => { const c = g.querySelector('.controls').getBoundingClientRect(); return c.bottom <= window.innerHeight + 0.5; });
     check(`${label}: 조작 버튼이 화면 안`, overflow);
+    const tinyGame = await tinyText(page);
+    check(`${label}: 게임판 글자 11px 이상`, tinyGame.length === 0, tinyGame.slice(0, 5).join(', '));
 
     // 카드 5장 고르기 → 들림 확인
     const cards = page.locator('.table .card');
@@ -122,6 +133,14 @@ try {
     await page.waitForSelector('.shop');
     await page.waitForTimeout(300);
     await page.screenshot({ path: SHOTS + tag + '-6-shop.png' });
+    const tinyShop = await tinyText(page);
+    check(`${label}: 주막 글자 11px 이상`, tinyShop.length === 0, tinyShop.slice(0, 5).join(', '));
+    await page.locator('.deck-chip').tap();
+    await page.waitForSelector('.deck-grid');
+    const deckCells = await page.$$eval('.deck-cell', e => e.length);
+    check(`${label}: 주막에서 덱 보기`, deckCells === 52, String(deckCells));
+    await page.getByRole('button', { name: '닫기' }).tap();
+    await page.waitForTimeout(300);
 
     // 살 수 있는 것 하나 사기
     await page.evaluate(() => { window.__app.run.money = 30; });

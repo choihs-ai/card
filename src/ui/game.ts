@@ -5,6 +5,7 @@ import {
   setSort, sellJoker, useConsumable, canUseConsumable, type PlayOutcome, type SettleLine,
 } from '../core/run';
 import { baseFor, handTypeFor, type ScoreStep } from '../core/scoring';
+import { bestPlay, notePlay } from '../core/review';
 import { isDebuffed, BOSS_BY_ID, RULE_TEXT } from '../core/bosses';
 import { JOKER_BY_ID, sellPrice } from '../core/jokers';
 import { HAND_NAME, consumableDesc, consumableName } from '../core/consumables';
@@ -492,8 +493,11 @@ export function renderGame(app: App) {
     playzone.querySelector('.pz-hint')?.remove();
     const scoreBefore = r.roundScore;
     const heldBefore = r.hand.filter(id => !ids.includes(id));
-    const snap = new Map(ids.map(id => [id, cardById(r, id)]));
+    const snap = new Map(ids.map(id => [id, { ...cardById(r, id) }]));
+    // 주막 주인 훈수용: 내기 전에, 이 손패로 낼 수 있었던 가장 센 손을 셈해 둔다
+    const best = bestPlay(r);
     const out = play(r, ids);
+    notePlay(r, best, out.playedIds.map(id => snap.get(id)!), out.result.type, out.result.score, out.cleared);
     if (out.cleared) r.uiPending = 'clear';
     app.save();
     selected = [];

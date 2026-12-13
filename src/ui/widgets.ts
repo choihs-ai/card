@@ -29,7 +29,7 @@ export function ghostEl(j: JokerInst): HTMLDivElement {
   const el = h('div', { class: `ghost r-${def.rarity}`, 'data-uid': j.uid, role: 'button', 'aria-label': def.name });
   el.innerHTML = ghostSvg(j.id);
   if (def.status && (j.id === 'incense' || j.v !== (def.initV ?? 0))) el.append(h('div', { class: 'badge' }, badgeText(j)));
-  el.append(h('div', { class: 'gname' }, def.name));
+  el.append(h('div', { class: 'gname' }, def.tag ?? def.name));
   return el;
 }
 

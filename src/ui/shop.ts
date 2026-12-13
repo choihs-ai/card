@@ -9,10 +9,12 @@ import { consumableDesc, consumableName, TAROT_BY_ID } from '../core/consumables
 import { ghostSvg } from '../art/ghosts';
 import { consumableSvg, packSvg, speakerSvg } from '../art/figures';
 import { h, sleep } from './dom';
-import { cardEl, itemEl, openSheet, closeSheet, toast, enhLine } from './widgets';
+import { cardEl, itemEl, openSheet, closeSheet, toast, enhLine, openDeckView } from './widgets';
 import { ghostRow } from './game';
 import { renderBlind, ANTE_NAME, BLIND_NAME, renderSettings } from './screens';
 import { sound } from '../audio/sound';
+import { adviceLine } from './advice';
+import { currentReview } from '../core/review';
 
 export const PACK_NAME: Record<PackKind, string> = { cards: '유품 보따리', planets: '제사상', tarots: '부적첩', jokers: '귀신 들린 항아리' };
 const PACK_DESC: Record<PackKind, string> = {
@@ -26,7 +28,6 @@ const OWNER_LINES = [
   '골라 봐요. 저승은 외상이 안 돼.',
   '그 귀신은 손 탄 놈이라 싸게 줄게.',
   '돈 아끼면 이자 붙어요. 저승도 은행은 있거든.',
-  '아까 그 판, 나라면 버렸어.',
   '패는 왼쪽부터 세. 귀신도 왼쪽부터 일하고.',
   '할머니 패 보는 눈이 낯이 익네.',
 ];
@@ -45,13 +46,18 @@ export function renderShop(app: App) {
 
   const moneyEl = h('span', { class: 'money' }, `${r.money}냥`);
   const lines = app.stats.revealSeen ? OWNER_LINES_POST : OWNER_LINES;
-  const bubble = h('div', { class: 'bubble' }, lines[(r.ante * 3 + r.blind) % lines.length]);
+  const turn = r.ante * 3 + r.blind;
+  const advice = adviceLine(currentReview(r), app.stats.revealSeen, turn);
+  const bubble = h('div', { class: 'bubble' + (advice ? ' advice' : '') }, advice ?? lines[turn % lines.length]);
   const top = h('div', { class: 'topbar' },
     h('div', { class: 'tb-left' },
       h('div', { class: 'tb-where' }, '저승 주막'),
       h('div', { class: 'tb-score' }, `${ANTE_NAME[r.ante - 1]} ${BLIND_NAME[r.blind]} 지나고`),
     ),
-    h('div', { class: 'tb-right' }, moneyEl, h('button', { class: 'icon-btn', 'aria-label': '메뉴', onclick: () => openMenu() }, '≡')),
+    h('div', { class: 'tb-right' },
+      h('button', { class: 'deck-chip', 'aria-label': '덱 보기', onclick: () => { sound.play('ui-tap'); openDeckView(r.deck, null); } }, `덱 ${r.deck.length}`),
+      moneyEl,
+      h('button', { class: 'icon-btn', 'aria-label': '메뉴', onclick: () => openMenu() }, '≡')),
   );
   const owner = h('div', { class: 'owner' }, h('div', { class: 'owner-fig', html: speakerSvg('owner') }), bubble);
   const ghosts = ghostRow(app, true, { onChange: () => refresh() });
@@ -166,7 +172,8 @@ export function renderShop(app: App) {
     const c = r.consumables[i];
     const err = canUseConsumable(r, i, []);
     openSheet({
-      title: consumableName(c), art: consumableSvg(c), body: [consumableDesc(c)],
+      title: consumableName(c), art: consumableSvg(c),
+      body: [consumableDesc(c), c.kind === 'tarot' ? h('p', { class: 'muted' }, '부적은 심판 중에 손패에서 카드를 골라 붙인다. 주막에서는 못 쓴다.') : ''],
       actions: [
         ...(c.kind === 'planet' ? [{ label: '올리기', primary: true, disabled: err ?? false, onClick: () => {
           useConsumable(r, i, []);

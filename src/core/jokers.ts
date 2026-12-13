@@ -26,6 +26,8 @@ export interface Emit {
 }
 
 export interface JokerDef {
+  // 귀신 칸 이름표가 좁을 때 쓰는 짧은 이름
+  tag?: string;
   id: JokerId;
   name: string;
   line: string;
@@ -63,7 +65,7 @@ export interface JokerDef {
 const fmtX = (v: number) => '×' + (Math.round(v * 100) / 100).toString();
 
 export const JOKERS: JokerDef[] = [
-  { id: 'reaper', name: '견습 저승사자', line: '명부 보는 법은 아직 배우는 중', kind: 'chips', rarity: 'common', price: 4,
+  { id: 'reaper', name: '견습 저승사자', tag: '견습 사자', line: '명부 보는 법은 아직 배우는 중', kind: 'chips', rarity: 'common', price: 4,
     desc: '공 +40', indep: (_c, e) => e.chips(40) },
   { id: 'mongdal', name: '몽달귀신', line: '장가도 못 가고 미련만 남았다', kind: 'chips', rarity: 'common', price: 5,
     desc: '남은 버리기 1회마다 공 +25', indep: (c, e) => { if (c.discardsLeft > 0) e.chips(25 * c.discardsLeft); } },
@@ -117,7 +119,7 @@ export const JOKERS: JokerDef[] = [
   { id: 'money', name: '돈귀신', line: '다이아만 보면 눈이 돌아간다', kind: 'econ', rarity: 'uncommon', price: 6,
     desc: '다이아 카드가 계산될 때마다 1/2 확률로 노잣돈 +1',
     card: (c, card, e) => { if (hasSuit(card, 'D') && c.rand() < 0.5) e.coin(1); } },
-  { id: 'rag', name: '넝마주이 귀신', line: '버린 얼굴은 내 거', kind: 'econ', rarity: 'common', price: 4,
+  { id: 'rag', name: '넝마주이 귀신', tag: '넝마주이', line: '버린 얼굴은 내 거', kind: 'econ', rarity: 'common', price: 4,
     desc: '버린 그림 카드(J·Q·K) 1장마다 노잣돈 +1', discardCoins: cards => cards.filter(c => c.rank >= 11 && c.rank <= 13).length },
   { id: 'empty', name: '빈집 귀신', line: '비어 있을수록 편하다', kind: 'special', rarity: 'uncommon', price: 6,
     desc: '덱이 52장보다 적은 만큼 1장당 공 +4', indep: (c, e) => { const n = 52 - c.deckSize; if (n > 0) e.chips(4 * n); } },

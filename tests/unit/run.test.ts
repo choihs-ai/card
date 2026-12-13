@@ -4,6 +4,9 @@ import {
 } from '../../src/core/run';
 import { newJoker } from '../../src/core/jokers';
 import { targetFor } from '../../src/core/balance';
+import { bestPlay, currentReview, notePlay } from '../../src/core/review';
+import { adviceLine, iga } from '../../src/ui/advice';
+import type { Card } from '../../src/core/types';
 
 describe('판 흐름', () => {
   it('새 판은 52장, 4냥, 손패 8장', () => {
@@ -235,5 +238,67 @@ describe('판 흐름', () => {
     const out = play(r, [r.hand[0]]);
     expect(out.destroyedJokers).toEqual([1]);
     expect(r.jokers.length).toBe(0);
+  });
+});
+
+describe('주막 주인 훈수', () => {
+  // 손패를 원하는 카드로 바꾼다 (id는 그대로)
+  const setHand = (r: ReturnType<typeof newRun>, want: [Card['suit'], Card['rank']][]) => {
+    r.hand.forEach((id, i) => { const c = cardById(r, id); c.suit = want[i][0]; c.rank = want[i][1]; delete c.enh; });
+  };
+
+  it('가장 센 손을 찾고, 상태는 바꾸지 않는다', () => {
+    const r = newRun('ADVICE01'); startBlind(r);
+    setHand(r, [['S', 13], ['H', 13], ['D', 13], ['C', 9], ['S', 7], ['H', 5], ['D', 4], ['C', 2]]);
+    const before = JSON.stringify(r);
+    const best = bestPlay(r)!;
+    expect(best.type).toBe('three');
+    expect(best.cards.filter(c => c.rank === 13).length).toBe(3);
+    expect(JSON.stringify(r)).toBe(before);
+  });
+
+  it('뒷면 카드는 셈에서 뺀다', () => {
+    const r = newRun('ADVICE02'); startBlind(r);
+    setHand(r, [['S', 13], ['H', 13], ['D', 13], ['C', 9], ['S', 7], ['H', 5], ['D', 4], ['C', 2]]);
+    r.faceDown = [r.hand[2]];
+    expect(bestPlay(r)!.type).toBe('pair');
+  });
+
+  it('트리플을 두고 낱장을 내면 아까운 한 수로 남고, 갚은 손은 남기지 않는다', () => {
+    const r = newRun('ADVICE03'); startBlind(r);
+    setHand(r, [['S', 13], ['H', 13], ['D', 13], ['C', 9], ['S', 7], ['H', 5], ['D', 4], ['C', 2]]);
+    r.target = 1e9;
+    const best = bestPlay(r);
+    const id = r.hand[7];
+    const card = { ...cardById(r, id) };
+    const out = play(r, [id]);
+    notePlay(r, best, [card], out.result.type, out.result.score, out.cleared);
+    const rv = currentReview(r)!;
+    expect(rv.hands).toBe(1);
+    expect(rv.miss?.bestType).toBe('three');
+    expect(rv.miss?.handNo).toBe(1);
+    // 다음 손으로 갚았으면 그 손은 훈수 대상이 아니다
+    r.target = 1;
+    const best2 = bestPlay(r);
+    const id2 = r.hand[r.hand.length - 1];
+    const card2 = { ...cardById(r, id2) };
+    const out2 = play(r, [id2]);
+    notePlay(r, best2, [card2], out2.result.type, out2.result.score, out2.cleared);
+    expect(currentReview(r)!.hands).toBe(2);
+    expect(currentReview(r)!.miss?.handNo).toBe(1);
+  });
+
+  it('훈수 문구: 받침에 맞는 조사와 구체적인 카드·점수', () => {
+    expect(iga('트리플')).toBe('트리플이');
+    expect(iga('원페어')).toBe('원페어가');
+    const line = adviceLine({ ante: 1, blind: 0, hands: 2, miss: {
+      handNo: 2, played: [{ id: 1, suit: 'C', rank: 2 }], type: 'high', score: 7,
+      best: [{ id: 2, suit: 'S', rank: 13 }, { id: 3, suit: 'H', rank: 13 }, { id: 4, suit: 'D', rank: 13 }], bestType: 'three', bestScore: 180,
+    } }, false, 3)!;
+    expect(line).toContain('두 번째 손');
+    expect(line).toContain('트리플이 있었는데');
+    expect(line).toContain('♠K\u00a0♥K\u00a0♦K');
+    expect(line).toContain('180');
+    expect(adviceLine(null, false, 0)).toBeNull();
   });
 });

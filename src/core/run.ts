@@ -11,6 +11,7 @@ import { JOKERS, JOKER_BY_ID, countEffect, effective, newJoker, sellPrice, type 
 import { BOSS_BY_ANTE, type ActiveBoss } from './bosses';
 import { handTypeFor, scoreHand, type ScoreResult } from './scoring';
 import { TAROTS, TAROT_BY_ID, applyTarot } from './consumables';
+import type { Review } from './review';
 
 export type Phase = 'blind' | 'round' | 'shop' | 'won' | 'lost';
 export type PackKind = 'cards' | 'planets' | 'tarots' | 'jokers';
@@ -77,6 +78,8 @@ export interface RunState {
   shop: { items: ShopItem[]; packs: ShopPack[]; reroll: number; rng: RngState; packCount: number } | null;
   pack: OpenPack | null;
   lastSettle: SettleLine[];
+  // 주막 주인 훈수용 기록 (화면에서 채운다)
+  review?: Review | null;
   nextId: number;
   nextUid: number;
   stats: RunStats;

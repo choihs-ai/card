@@ -51,6 +51,8 @@ svg { display: block; }
 .btn.small { min-height: 44px; padding: 6px 12px; font-size: 14px; }
 .btn.tiny { min-height: 30px; padding: 2px 8px; font-size: 12px; }
 .btn.ghost-btn { border-color: var(--line); }
+.deck-chip { min-width: 52px; height: 44px; padding: 0 8px; border: 1.5px solid var(--line); border-radius: 6px; background: none;
+  color: var(--paper); font-size: 14px; white-space: nowrap; }
 .icon-btn { width: 44px; height: 44px; border: 1.5px solid var(--line); border-radius: 6px; background: none; font-size: 22px; line-height: 1; }
 
 /* ---------- 메인 메뉴 ---------- */
@@ -104,9 +106,9 @@ svg { display: block; }
 .ghost.r-rare { border-color: var(--red); box-shadow: inset 0 0 0 1.5px var(--red); }
 .ghost.oldman { background: var(--paper2); border-color: var(--red); border-style: double; border-width: 3px; }
 .ghost.dragging { z-index: 30; transition: none; box-shadow: 0 8px 16px rgba(0,0,0,.5); }
-.gname { position: absolute; left: 0; right: 0; bottom: 1px; text-align: center; font-size: 10px; color: var(--ink);
+.gname { position: absolute; left: 0; right: 0; bottom: 1px; text-align: center; font-size: 11px; letter-spacing: -0.03em; color: var(--ink);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 2px; line-height: 1.2; }
-.badge { position: absolute; top: -6px; right: -6px; background: var(--red); color: var(--paper2); font-size: 10px;
+.badge { position: absolute; top: -6px; right: -6px; background: var(--red); color: var(--paper2); font-size: 11px;
   padding: 1px 4px; border-radius: 8px; font-family: var(--serif); }
 .bump { animation: bump .28s ease-out; }
 @keyframes bump { 30% { transform: translateY(-6px) scale(1.08); } 100% { transform: none; } }
@@ -142,7 +144,7 @@ svg { display: block; }
 .scoreboard.big .sb-main { background: var(--red-dark); border-color: var(--paper); }
 .hand-name { font-family: var(--serif); font-size: 16px; min-height: 22px; }
 .sb-calc { display: flex; align-items: center; gap: 6px; }
-.sb-calc .lbl { font-size: 11px; color: var(--paper-dim); }
+.sb-calc .lbl { font-size: 12px; color: var(--paper-dim); }
 .chips, .mult { font-family: var(--serif); font-size: 24px; min-width: 56px; text-align: center; padding: 0 6px; border-radius: 4px; line-height: 1.3; }
 .chips { background: var(--paper); color: var(--ink); }
 .mult { background: var(--red); color: var(--paper2); }
@@ -284,7 +286,7 @@ svg { display: block; }
 .deck-cell.red { color: var(--red); }
 .deck-cell.gone { opacity: .22; }
 .deck-cell.enh { box-shadow: inset 0 -2px 0 var(--red); }
-.deck-cell sup { position: absolute; top: -3px; right: 0; font-size: 9px; }
+.deck-cell sup { position: absolute; top: -4px; right: 0; font-size: 11px; }
 .toast { position: absolute; left: 50%; top: calc(var(--sat) + 60px); transform: translateX(-50%); z-index: 300; background: var(--paper); color: var(--ink);
   padding: 8px 14px; border-radius: 6px; font-size: 14px; white-space: nowrap; animation: rise .2s; box-shadow: 0 4px 10px rgba(0,0,0,.4); }
 .toast.out { opacity: 0; transition: opacity .25s; }
@@ -296,6 +298,7 @@ svg { display: block; }
 .owner-fig { width: 64px; flex: none; }
 .bubble { flex: 1; background: var(--paper); color: var(--ink); border-radius: 10px 10px 10px 2px; padding: 8px 12px; font-size: 14px; margin-bottom: 8px; }
 .bubble.pop-in { animation: rise .2s; }
+.bubble.advice { border-left: 4px solid var(--red); }
 .shop-items { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .shop-items.deal .ware { animation: rise .25s ease-out backwards; }
 .shop-items.deal .ware:nth-child(2) { animation-delay: .06s; }
@@ -346,6 +349,7 @@ svg { display: block; }
 .scroll dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; text-align: left; margin: 0; font-size: 14px; }
 .scroll dt { color: #6B5A34; }
 .scroll dd { margin: 0; }
+.scroll dd.v-miss { color: var(--red); word-break: keep-all; }
 .v-cards { display: flex; gap: 4px; justify-content: center; margin-top: 14px; }
 .mini-card { width: 40px; }
 .v-seal { position: absolute; right: 16px; bottom: 14px; width: 54px; height: 54px; border: 3px solid var(--red); color: var(--red); border-radius: 6px;
