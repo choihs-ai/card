@@ -11,6 +11,7 @@ import { closeSheet } from './widgets';
 import { sound } from '../audio/sound';
 import { renderMenu, renderBlind, renderResult, renderSettings, renderRecords } from './screens';
 import { renderGame, showLedger } from './game';
+import { kingMemory } from '../story/memory';
 import type { HandType } from '../core/types';
 import { renderShop } from './shop';
 
@@ -112,7 +113,11 @@ export class App {
         suit: boss.suit ? suitName(boss.suit) : '',
         borrowed: BOSS_BY_ID[boss.rules[1] as keyof typeof BOSS_BY_ID]?.name ?? '',
       };
-      await this.scene(KING_INTRO[boss.id], 'court', 'king-' + boss.id, vars);
+      // 대왕이 기억한다: 첫 대사 다음에 이번 판 이야기 한 줄
+      const lines = [...KING_INTRO[boss.id]];
+      const mem = kingMemory(r, boss.id);
+      if (mem) lines.splice(1, 0, mem);
+      await this.scene(lines, 'court', 'king-' + boss.id, vars);
     }
     startBlind(r, oath);
     this.save();

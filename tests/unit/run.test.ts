@@ -9,6 +9,7 @@ import { adviceLine, iga } from '../../src/ui/advice';
 import type { Card, HandType } from '../../src/core/types';
 import { OATH_BREAK, OATH_BY_TYPE, oathOffers } from '../../src/core/oath';
 import { dailySeed, kstDate, normalizeSeed } from '../../src/core/rng';
+import { kingMemory } from '../../src/story/memory';
 
 describe('판 흐름', () => {
   it('새 판은 52장, 4냥, 손패 8장', () => {
@@ -401,5 +402,25 @@ describe('오늘의 심판', () => {
     expect(a).not.toBe(dailySeed('2026-12-15'));
     expect(normalizeSeed(a)).toBe(a);
     expect(a.length).toBe(8);
+  });
+});
+
+describe('대왕이 기억한다', () => {
+  it('맹세를 깬 일, 데려온 귀신, 버릇을 순서대로 한 번씩만 짚는다', () => {
+    const r = newRun('MEMORY01');
+    r.stats.oathsBroken = 2;
+    r.jokers.push(newJoker('tal', 1));
+    r.stats.hands = 8;
+    r.stats.handCounts.pair = 5;
+    const a = kingMemory(r, 'chogang')!;
+    expect(a.who).toBe('chogang');
+    expect(a.text).toContain('2번이나');
+    expect(kingMemory(r, 'songje')!.text).toContain('탈 쓴 귀신');
+    expect(kingMemory(r, 'ogwan')!.text).toBe('원페어만 내던 그 할멈이구나.');
+    expect(kingMemory(r, 'yeomra')).toBeNull();
+  });
+
+  it('처음 보는 판에는 할 말이 없다', () => {
+    expect(kingMemory(newRun('MEMORY02'), 'jingwang')).toBeNull();
   });
 });

@@ -51,6 +51,7 @@ export interface RunStats {
   // 업경 앞 맹세: 한 번 / 지키고 통과 (이전 저장에는 없을 수 있다)
   oaths?: number;
   oathsKept?: number;
+  oathsBroken?: number;
 }
 
 export interface RunState {
@@ -91,6 +92,8 @@ export interface RunState {
   oath?: Oath | null;
   // 업경 들여다보기로 본 덱 위 카드 (다음에 뽑을 때까지)
   peek?: number[] | null;
+  // 대왕들이 이번 판에 이미 한 '기억' 대사 (같은 말을 두 번 안 하게)
+  said?: string[];
   nextId: number;
   nextUid: number;
   stats: RunStats;
@@ -331,6 +334,7 @@ export function play(r: RunState, ids: number[]): PlayOutcome {
     r.oath.kept = false;
     r.target = roundTarget(r.target * OATH_BREAK);
     oathBroken = true;
+    r.stats.oathsBroken = (r.stats.oathsBroken ?? 0) + 1;
   }
 
   let drawn: number[] = [];
