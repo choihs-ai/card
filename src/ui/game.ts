@@ -208,7 +208,7 @@ export function renderGame(app: App) {
       const sel = selected.includes(id);
       map.set(id, {
         x: x0 + i * step,
-        y: z.y + z.h - ch - 10 + Math.abs(off) * Math.abs(off) * 0.9 - (sel ? 16 : 0),
+        y: z.y + z.h - ch - 16 + Math.abs(off) * Math.abs(off) * 0.6 - (sel ? 16 : 0),
         r: off * 1.2 + (sel ? Math.sign(off || 1) * 2 : 0),
         z: 10 + i,
       });
@@ -297,7 +297,7 @@ export function renderGame(app: App) {
       }
       if (!dragging) return;
       const z = rel(handzone);
-      el.style.transform = `translate3d(${startX + dx}px, ${z.y + z.h - ch - 26}px, 0) rotate(0deg)`;
+      el.style.transform = `translate3d(${startX + dx}px, ${z.y + z.h - ch - 32}px, 0) rotate(0deg)`;
       el.style.zIndex = '60';
       // 다른 카드는 들어갈 자리를 비켜 준다
       const order = previewOrder(startX + dx);

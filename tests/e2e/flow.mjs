@@ -30,6 +30,17 @@ const tinyText = page => page.$$eval('body *', els => els.filter(e => {
   return parseFloat(getComputedStyle(e).fontSize) < 11;
 }).map(e => `${e.className || e.tagName}:${getComputedStyle(e).fontSize}`));
 
+
+// 누를 수 있는 것의 가운데를 누르면 그것이 눌리는가 (다른 것에 가려지지 않았나)
+const covered = page => page.$$eval('button, .ghost:not(.empty), .item:not(.empty), .ware, .pack, .deck-btn, .deck-chip', els => els.filter(e => {
+  const r = e.getBoundingClientRect();
+  if (!r.width || !r.height || getComputedStyle(e).visibility === 'hidden' || e.closest('.sold')) return false;
+  const x = r.x + r.width / 2, y = r.y + r.height / 2;
+  if (x < 0 || y < 0 || x > innerWidth || y > innerHeight) return false;
+  const hit = document.elementFromPoint(x, y);
+  return !(hit && (e === hit || e.contains(hit)));
+}).map(e => `${e.className}(${(e.textContent || '').trim().slice(0, 8)}) ← ${document.elementFromPoint(e.getBoundingClientRect().x + e.getBoundingClientRect().width / 2, e.getBoundingClientRect().y + e.getBoundingClientRect().height / 2)?.className}`));
+
 const sizes = [
   ['iPhone SE 2·3세대 (375×667)', { ...devices['iPhone 8'] }],
   ['iPhone 13', { ...devices['iPhone 13'] }],
@@ -76,6 +87,29 @@ try {
     check(`${label}: 조작 버튼이 화면 안`, overflow);
     const tinyGame = await tinyText(page);
     check(`${label}: 게임판 글자 11px 이상`, tinyGame.length === 0, tinyGame.slice(0, 5).join(', '));
+    const covG = await covered(page);
+    check(`${label}: 게임판 단추가 가려지지 않음`, covG.length === 0, covG.slice(0, 4).join(', '));
+    // 손패 카드: 들린 카드도 원래 자리를 다시 누르면 내려온다, 카드 바로 아래 틈을 눌러도 카드
+    {
+      const c = page.locator('.table .card').nth(3);
+      const b0 = await c.boundingBox();
+      const px = b0.x + 10, py = b0.y + b0.height - 6;
+      await page.touchscreen.tap(px, py);
+      await page.waitForTimeout(450);
+      const up = await c.evaluate(e => e.classList.contains('selected'));
+      await page.touchscreen.tap(px, py);
+      await page.waitForTimeout(450);
+      const down = await c.evaluate(e => !e.classList.contains('selected'));
+      await page.touchscreen.tap(px, b0.y + b0.height + 4);
+      await page.waitForTimeout(450);
+      const gap = await c.evaluate(e => e.classList.contains('selected'));
+      await page.touchscreen.tap(px, b0.y + b0.height - 6);
+      await page.waitForTimeout(450);
+      const sortGap = await page.evaluate(() => { const s = document.querySelector('.controls .btn.small').getBoundingClientRect(); const cs = [...document.querySelectorAll('.table .card .hit')].map(h => h.getBoundingClientRect().bottom); return Math.round(s.top - Math.max(...cs)); });
+      check(`${label}: 들린 카드 같은 자리 다시 누르면 내려옴`, up && down, `${up}/${down}`);
+      check(`${label}: 카드 바로 아래 틈도 그 카드`, gap);
+      check(`${label}: 카드 터치 자리와 정렬 단추 사이 틈`, sortGap >= 0, `${sortGap}px`);
+    }
 
     // 카드 5장 고르기 → 들림 확인
     const cards = page.locator('.table .card');
@@ -133,6 +167,8 @@ try {
     await page.waitForSelector('.shop');
     await page.waitForTimeout(300);
     await page.screenshot({ path: SHOTS + tag + '-6-shop.png' });
+    const covS = await covered(page);
+    check(`${label}: 주막 단추가 가려지지 않음`, covS.length === 0, covS.slice(0, 4).join(', '));
     const tinyShop = await tinyText(page);
     check(`${label}: 주막 글자 11px 이상`, tinyShop.length === 0, tinyShop.slice(0, 5).join(', '));
     await page.locator('.deck-chip').tap();

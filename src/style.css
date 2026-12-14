@@ -205,6 +205,10 @@ svg { display: block; }
 .card.no-anim { transition: none; }
 .card.selected { filter: drop-shadow(0 6px 6px rgba(0,0,0,.55)) drop-shadow(0 0 0 var(--red)); }
 .card.selected::after { content: ''; position: absolute; left: 22%; right: 22%; bottom: -7px; height: 3px; border-radius: 2px; background: var(--red); }
+/* 손패 카드의 터치 자리: 카드 아래 틈까지, 들린 카드는 원래 자리까지 닿는다 (단추와는 겹치지 않게) */
+.card .hit { display: none; }
+.table .card .hit { display: block; position: absolute; left: 0; right: 0; top: -4px; bottom: -8px; }
+.table .card.selected .hit { bottom: -24px; }
 .card.dragging { filter: drop-shadow(0 10px 10px rgba(0,0,0,.6)); }
 .card.gone { opacity: 0; }
 .card.bump { animation: none; filter: drop-shadow(0 0 0 transparent) brightness(1.12); }

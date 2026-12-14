@@ -21,6 +21,7 @@ export function updateCardEl(el: HTMLElement, card: Card, opts: { faceDown?: boo
   el.dataset.key = key;
   el.innerHTML = opts.faceDown ? cardBackSvg() : cardFaceSvg(card);
   if (opts.debuffed && !opts.faceDown) el.append(h('div', { class: 'seal' }));
+  el.append(h('i', { class: 'hit' })); // 손패에서만 쓰는 넓힌 터치 자리
   el.setAttribute('aria-label', opts.faceDown ? '뒷면 카드' : `${{ S: '스페이드', H: '하트', D: '다이아', C: '클로버' }[card.suit]} ${rankLabel(card.rank)}${card.enh ? ' ' + ENH_NAME[card.enh] : ''}`);
 }
 
