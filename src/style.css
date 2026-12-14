@@ -16,6 +16,7 @@
   --ch: 78px;
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+*, *::before, *::after { touch-action: manipulation; }
 html, body {
   margin: 0; height: 100%; background: var(--ink); color: var(--paper);
   font-family: var(--sans); font-size: 15px; line-height: 1.45;

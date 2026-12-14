@@ -425,6 +425,66 @@ try {
     check('맹세 흐름 콘솔 오류 없음', errors.length === 0, errors.slice(0, 3).join(' | '));
     await ctx.close();
   }
+
+  // 두 번 탭: 같은 자리를 빠르게 두 번 눌러도 한 번만 먹고, 새 화면으로 새지 않는다
+  {
+    const ctx = await browser.newContext({ ...devices['iPhone 13'], deviceScaleFactor: 1 });
+    const page = await ctx.newPage();
+    const errors = [];
+    page.on('pageerror', e => errors.push(String(e)));
+    const dbl = async loc => {
+      const b = await loc.boundingBox();
+      const x = b.x + b.width / 2, y = b.y + b.height / 2;
+      await page.touchscreen.tap(x, y);
+      await page.waitForTimeout(90);
+      await page.touchscreen.tap(x, y);
+      return { x, y };
+    };
+    await page.goto(BASE);
+    await page.waitForTimeout(300);
+    await page.getByRole('button', { name: '새 판' }).tap();
+    await page.waitForSelector('.scene');
+    await page.locator('.scene-skip').tap();
+    await page.waitForSelector('.blind-screen');
+    await page.waitForTimeout(400);
+    await page.getByRole('button', { name: '심판 받기' }).tap();
+    await page.waitForSelector('.game');
+    await page.waitForTimeout(1200);
+
+    // 같은 단추 두 번 탭: 다시 뽑기는 한 번만
+    await page.evaluate(() => { window.__app.run.target = 1; });
+    await page.locator('.table .card').first().tap();
+    await page.locator('.btn.play').tap();
+    await page.waitForSelector('.ledger', { timeout: 20000 });
+    await page.waitForTimeout(1500);
+    await page.getByRole('button', { name: '저승 주막으로' }).tap();
+    await page.waitForSelector('.shop');
+    await page.waitForTimeout(500);
+    await page.evaluate(() => { window.__app.run.money = 30; });
+    const m0 = await page.evaluate(() => window.__app.run.money);
+    await dbl(page.locator('.btn.reroll'));
+    await page.waitForTimeout(500);
+    const m1 = await page.evaluate(() => ({ money: window.__app.run.money, cost: window.__app.run.shop.reroll }));
+    check('다시 뽑기 두 번 탭은 한 번만 낸다', m0 - m1.money === m1.cost - 1, `${m0} → ${m1.money}`);
+
+    // 물건 두 번 탭: 시트가 열렸다 바로 닫히지 않는다
+    await dbl(page.locator('.ware').first());
+    await page.waitForTimeout(600);
+    check('물건 두 번 탭에 설명 시트가 열린 채로', await page.locator('.sheet').count() === 1);
+    await page.getByRole('button', { name: '닫기' }).tap();
+    await page.waitForTimeout(500);
+
+    // 주막을 나서는 단추 두 번 탭: 다음 화면의 같은 자리 단추가 눌리지 않는다
+    const pt = await dbl(page.locator('.btn.next'));
+    await page.waitForTimeout(1200);
+    const where = await page.evaluate(({ x, y }) => ({
+      blind: !!document.querySelector('.blind-screen'), game: !!document.querySelector('.game'),
+      under: document.elementFromPoint(x, y)?.closest('button')?.textContent ?? '-',
+    }), pt);
+    check('다음 심판으로 두 번 탭이 심판 화면 단추로 새지 않음', where.blind && !where.game, JSON.stringify(where));
+    check('두 번 탭 콘솔 오류 없음', errors.length === 0, errors.slice(0, 3).join(' | '));
+    await ctx.close();
+  }
 } catch (e) {
   check('흐름 끝까지', false, String(e).slice(0, 400));
   for (const c of browser.contexts()) for (const p of c.pages()) await p.screenshot({ path: SHOTS + 'fail.png' }).catch(() => {});
