@@ -22,7 +22,7 @@ export const HAND_BASE: Record<HandType, { chips: number; mult: number; lvChips:
 };
 
 // 앤티별 명부 대조 업보. 업경 심사 ×1.5, 대왕 심판 ×2.
-export const ANTE_BASE = [300, 650, 1300, 2400, 4000, 6500, 10000, 15000];
+export const ANTE_BASE = [300, 800, 1900, 4200, 8000, 14500, 25000, 42000];
 export const BLIND_MULT = [1, 1.5, 2];
 export const BLIND_REWARD = [3, 4, 5];
 
@@ -44,3 +44,7 @@ export const SHOP_PACK_SLOTS = 2;
 export const RARITY_WEIGHT = { common: 70, uncommon: 25, rare: 5 } as const;
 
 export const OLD_MAN_X = 1.5;
+
+// 한이 풀린다: 대왕 심판을 함께 넘은 귀신은 점수 효과(공·덕 더하기, 덕 곱하기의 덤)가 단계마다 커진다
+// 객체로 둔 것은 봇 조정 도구에서 바꿔 보려고
+export const GHOST_LV = { grow: 0.15, max: 7 };

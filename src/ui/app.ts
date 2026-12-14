@@ -1,15 +1,17 @@
 import type { RunState } from '../core/run';
 import { newRun, startBlind, upcomingBoss, suitName } from '../core/run';
+import { modsFor, recordRun, type HyangLine, type MetaState } from '../core/meta';
 import { BOSS_BY_ID } from '../core/bosses';
 import { randomSeed } from '../core/rng';
 import type { JokerId } from '../core/types';
 import { ENDING, INN, KING_CLEAR, KING_INTRO, OPENING, REVEAL_FULL, REVEAL_SHORT, hellLines, type Line } from '../story/script';
 import type { Backdrop } from '../art/figures';
 import { playScene } from './story';
-import { clearRun, loadRun, loadSettings, loadStats, saveRun, saveSettings, saveStats, type Settings, type Stats } from './storage';
+import { clearRun, loadMeta, loadRun, loadSettings, loadStats, saveMeta, saveRun, saveSettings, saveStats, type Settings, type Stats } from './storage';
 import { closeSheet } from './widgets';
 import { sound } from '../audio/sound';
 import { renderMenu, renderBlind, renderResult, renderSettings, renderRecords } from './screens';
+import { renderLedger } from './ledger';
 import { renderGame, showLedger } from './game';
 import { kingMemory } from '../story/memory';
 import type { HandType } from '../core/types';
@@ -21,7 +23,8 @@ export class App {
   run: RunState | null = null;
   stats: Stats = loadStats();
   settings: Settings = loadSettings();
-  lastResult: { won: boolean; run: RunState } | null = null;
+  lastResult: { won: boolean; run: RunState; hyang: HyangLine[] } | null = null;
+  meta: MetaState = loadMeta();
 
   constructor(root: HTMLElement) {
     this.root = root;
@@ -45,6 +48,7 @@ export class App {
     if (this.run) saveRun(this.run);
   }
   saveStats() { saveStats(this.stats); }
+  saveMeta() { saveMeta(this.meta); }
   saveSettings() { saveSettings(this.settings); sound.setVolume(this.settings.volume); }
 
   hasSaved(): boolean { return loadRun() !== null; }
@@ -96,7 +100,8 @@ export class App {
     const s = seed ?? randomSeed();
     this.stats.runs += 1;
     this.saveStats();
-    this.run = newRun(s, !!seed);
+    // 저승 장부는 아무 시드 없이 시작한 판에만 실어 보낸다 (오늘의 심판·시드 판은 누구나 같은 조건)
+    this.run = newRun(s, !!seed, seed ? null : modsFor(this.meta));
     if (daily) this.run.daily = daily;
     this.run.sortMode = this.settings.sort;
     this.save();
@@ -115,7 +120,7 @@ export class App {
       };
       // 대왕이 기억한다: 첫 대사 다음에 이번 판 이야기 한 줄
       const lines = [...KING_INTRO[boss.id]];
-      const mem = kingMemory(r, boss.id);
+      const mem = kingMemory(r, boss.id, this.meta);
       if (mem) lines.splice(1, 0, mem);
       await this.scene(lines, 'court', 'king-' + boss.id, vars);
     }
@@ -172,12 +177,14 @@ export class App {
       if (d && d.date === r.daily) { d.best = Math.max(d.best, reached); d.tries += 1; }
       else this.stats.daily = { date: r.daily, seed: r.seed, best: reached, tries: 1 };
     }
+    const hyang = recordRun(this.meta, { won, ante: r.ante, blind: r.blind, oathsKept: r.stats.oathsKept ?? 0 });
+    this.saveMeta();
     this.stats.bestAnte = Math.max(this.stats.bestAnte, reached);
     this.stats.bestHand = Math.max(this.stats.bestHand, r.stats.bestHand);
     this.saveStats();
     clearRun();
     sound.play(won ? 'gong' : 'hell');
-    this.lastResult = { won, run: r };
+    this.lastResult = { won, run: r, hyang };
     this.run = null;
     renderResult(this);
   }
@@ -190,4 +197,5 @@ export class App {
 
   openSettings(back: () => void) { renderSettings(this, back); }
   openRecords() { renderRecords(this); }
+  openLedger() { renderLedger(this); }
 }

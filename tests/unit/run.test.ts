@@ -91,7 +91,7 @@ describe('판 흐름', () => {
     expect(targetFor(1, 0)).toBe(300);
     expect(targetFor(1, 1)).toBe(450);
     expect(targetFor(1, 2)).toBe(600);
-    expect(targetFor(8, 2)).toBe(30000);
+    expect(targetFor(8, 2)).toBe(84000);
   });
 
   it('진광대왕은 손패 7장, 초강대왕은 버리기 1회', () => {

@@ -1,6 +1,7 @@
 import type { Card, HandType, JokerId, JokerInst } from './types';
 import { hasSuit } from './cards';
 import { containsFlush, containsPair, containsStraight, containsTwoPair } from './hands';
+import { GHOST_LV } from './balance';
 
 export type Rarity = 'common' | 'uncommon' | 'rare';
 export type JokerKind = 'chips' | 'mult' | 'xmult' | 'cond' | 'grow' | 'econ' | 'special' | 'rule';
@@ -173,4 +174,21 @@ export function countEffect(jokers: JokerInst[], pred: (d: JokerDef) => boolean)
 
 export function sellPrice(id: JokerId): number {
   return Math.max(1, Math.floor(JOKER_BY_ID[id].price / 2));
+}
+
+// ---------- 한이 풀린다 ----------
+
+// 단계별 배율: 0단계 ×1, 1단계 ×1.5, 2단계 ×2, 3단계 ×2.5
+export const ghostScale = (lv: number | undefined) => 1 + GHOST_LV.grow * (lv ?? 0);
+
+// 귀신이 내는 점수 효과에 단계를 반영한다. 덕 곱하기는 1을 넘는 부분만 커진다 (×1.5 → ×1.75 → ×2 …).
+export function scaleEmit(e: Emit, lv: number | undefined): Emit {
+  const s = ghostScale(lv);
+  if (s === 1) return e;
+  return {
+    chips: n => e.chips(Math.round(n * s)),
+    mult: n => e.mult(Math.round(n * s * 10) / 10),
+    xmult: n => e.xmult(Math.round((1 + (n - 1) * s) * 100) / 100),
+    coin: n => e.coin(n),
+  };
 }

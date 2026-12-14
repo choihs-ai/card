@@ -2,7 +2,7 @@ import type { Card, HandType, JokerInst } from './types';
 import { HAND_BASE, OLD_MAN_X } from './balance';
 import { rankChips } from './cards';
 import { evaluateHand, type HandRules } from './hands';
-import { countEffect, effective, type Emit, type GhostRule, type ScoreCtx } from './jokers';
+import { countEffect, effective, scaleEmit, type Emit, type GhostRule, type ScoreCtx } from './jokers';
 import { isDebuffed, type ActiveBoss } from './bosses';
 import { containsType } from './oath';
 
@@ -144,7 +144,7 @@ export function scoreHand(inp: ScoreInput): ScoreResult {
       else if (card.enh === 'glass') e.xmult(2);
       inp.jokers.forEach((_, ji) => {
         const eff = effective(inp.jokers, ji);
-        if (eff?.def.card) eff.def.card(ctxFor(eff.v), card, makeEmit('ghost', ji, idx));
+        if (eff?.def.card) eff.def.card(ctxFor(eff.v), card, scaleEmit(makeEmit('ghost', ji, idx), inp.jokers[ji].lv));
       });
     }
   }
@@ -155,14 +155,14 @@ export function scoreHand(inp: ScoreInput): ScoreResult {
     if (card.enh === 'steel') makeEmit('held', hi).xmult(1.5);
     inp.jokers.forEach((_, ji) => {
       const eff = effective(inp.jokers, ji);
-      if (eff?.def.held) eff.def.held(ctxFor(eff.v), card, makeEmit('ghost', ji, hi));
+      if (eff?.def.held) eff.def.held(ctxFor(eff.v), card, scaleEmit(makeEmit('ghost', ji, hi), inp.jokers[ji].lv));
     });
   });
 
   // 4단계: 귀신 독립 효과
   inp.jokers.forEach((_, ji) => {
     const eff = effective(inp.jokers, ji);
-    if (eff?.def.indep) eff.def.indep(ctxFor(eff.v), makeEmit('ghost', ji));
+    if (eff?.def.indep) eff.def.indep(ctxFor(eff.v), scaleEmit(makeEmit('ghost', ji), inp.jokers[ji].lv));
   });
 
   if (inp.oldMan) makeEmit('oldman', inp.jokers.length).xmult(OLD_MAN_X);

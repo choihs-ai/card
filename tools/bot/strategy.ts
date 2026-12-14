@@ -4,13 +4,14 @@ import { HAND_TYPES } from '../../src/core/types';
 import {
   newRun, startBlind, play, discard, leaveShop, buyItem, buyPack, pickPack, skipPack,
   reroll, sellJoker, useConsumable, previewScore, handCards, canBuyItem, canBuyPack,
-  type RunState,
+  pickCompanion, slotsOf, type RunState,
 } from '../../src/core/run';
 import { JOKER_BY_ID, newJoker, sellPrice } from '../../src/core/jokers';
 import { scoreHand } from '../../src/core/scoring';
 import { evaluateHand } from '../../src/core/hands';
 import { TAROT_BY_ID } from '../../src/core/consumables';
-import { JOKER_SLOTS, roundTarget } from '../../src/core/balance';
+import { roundTarget } from '../../src/core/balance';
+import type { RunMods } from '../../src/core/meta';
 import { OATH_BREAK, containsType, oathOffers } from '../../src/core/oath';
 
 // oath: 전략 봇 + 업경 앞 맹세를 쓴다
@@ -167,7 +168,7 @@ function lineupValue(r: RunState, jokers: JokerInst[]): number {
 function bestSwap(r: RunState, id: JokerId): { gain: number; sellUid: number | null } {
   const cur = lineupValue(r, r.jokers);
   const cand = newJoker(id, -1);
-  if (r.jokers.length < JOKER_SLOTS) return { gain: lineupValue(r, [...r.jokers, cand]) / Math.max(1, cur), sellUid: null };
+  if (r.jokers.length < slotsOf(r)) return { gain: lineupValue(r, [...r.jokers, cand]) / Math.max(1, cur), sellUid: null };
   let best = { gain: 0, sellUid: null as number | null };
   for (const j of r.jokers) {
     const v = lineupValue(r, [...r.jokers.filter(x => x.uid !== j.uid), cand]) / Math.max(1, cur);
@@ -211,7 +212,7 @@ function smartShop(r: RunState) {
         resolvePack(r);
       }
     });
-    if (!did && r.money >= shop.reroll + 8 && r.jokers.length < JOKER_SLOTS) {
+    if (!did && r.money >= shop.reroll + 8 && r.jokers.length < slotsOf(r)) {
       reroll(r);
       did = true;
     }
@@ -225,7 +226,7 @@ function resolvePack(r: RunState) {
   let targets: number[] = [];
   let bestGain = 1.02;
   pack.options.forEach((o, i) => {
-    if (o.kind !== 'joker' || r.jokers.length >= JOKER_SLOTS) return;
+    if (o.kind !== 'joker' || r.jokers.length >= slotsOf(r)) return;
     const g = bestSwap(r, o.id).gain;
     if (g > bestGain) { bestGain = g; pickIdx = i; }
   });
@@ -254,13 +255,21 @@ function useRoundConsumables(r: RunState) {
   }
 }
 
-export function playRun(seed: string, kind: BotKind, onShop?: (r: RunState) => void): BotResult {
-  const r = newRun(seed);
+export interface PlayInfo { ante: number; blind: number; target: number; score: number; handsUsed?: number }
+export interface PlayOpts { mods?: RunMods | null; onPlay?: (p: PlayInfo) => void }
+
+export function playRun(seed: string, kind: BotKind, onShop?: (r: RunState) => void, opts: PlayOpts = {}): BotResult {
+  const r = newRun(seed, false, opts.mods ?? null);
   let actions = 0;
   try {
     while (r.phase !== 'won' && r.phase !== 'lost') {
       if (++actions > 3000) throw new Error('행동 3000회 초과 (무한 반복 의심)');
-      if (r.phase === 'blind') { startBlind(r, kind === 'oath' ? chooseOath(r) : null); continue; }
+      if (r.phase === 'blind') {
+        // 길동무: 후보 중 가장 센 귀신 (기록이 없으니 공덕 효과가 큰 쪽)
+        if (r.offer) pickCompanion(r, kind === 'simple' ? r.offer[0] : pickFirstGhost(r, r.offer));
+        startBlind(r, kind === 'oath' ? chooseOath(r) : null);
+        continue;
+      }
       if (r.phase === 'round') {
         if (r.hand.length === 0) throw new Error('손패 0장인데 라운드가 끝나지 않음');
         if (kind !== 'simple') useRoundConsumables(r);
@@ -285,7 +294,9 @@ export function playRun(seed: string, kind: BotKind, onShop?: (r: RunState) => v
           if (ids.length > 0) { discard(r, ids); continue; }
         }
         remember(r, best.ids);
-        play(r, best.ids);
+        const info = { ante: r.ante, blind: r.blind, target: r.target, used: 1 + (4 - r.handsLeft) };
+        const o = play(r, best.ids);
+        opts.onPlay?.({ ante: info.ante, blind: info.blind, target: info.target, score: o.result.score, handsUsed: o.cleared || o.lost ? info.used : undefined });
         continue;
       }
       if (r.phase === 'shop') {
@@ -304,4 +315,21 @@ export function playRun(seed: string, kind: BotKind, onShop?: (r: RunState) => v
     return { seed, won: false, ante: r.ante, blind: r.blind, actions, bestHand: r.stats.bestHand, handCounts: r.stats.handCounts, oaths: r.stats.oaths ?? 0, oathsKept: r.stats.oathsKept ?? 0, error: (e as Error).message };
   }
   return { seed, won: r.phase === 'won', ante: r.ante, blind: r.blind, actions, bestHand: r.stats.bestHand, handCounts: r.stats.handCounts, oaths: r.stats.oaths ?? 0, oathsKept: r.stats.oathsKept ?? 0 };
+}
+
+// 기록이 없을 때 고르는 첫 귀신: 흔한 손(원페어·투페어·하이카드) 몇 개에 붙여 본다
+function pickFirstGhost(r: RunState, offer: JokerId[]): JokerId {
+  const sample: Card[][] = [
+    [{ id: -1, suit: 'S', rank: 9 }, { id: -2, suit: 'H', rank: 9 }],
+    [{ id: -1, suit: 'S', rank: 7 }, { id: -2, suit: 'H', rank: 7 }, { id: -3, suit: 'S', rank: 12 }, { id: -4, suit: 'D', rank: 12 }],
+    [{ id: -1, suit: 'C', rank: 14 }],
+  ];
+  let best = offer[0], bestV = -1;
+  for (const id of offer) {
+    let v = 0;
+    for (const played of sample) v += scoreHand({ played, held: [], jokers: [newJoker(id, -1)], levels: r.levels, boss: null, playedTypes: [], handsLeftAfter: 2, discardsLeft: 2, deckSize: 52, oldMan: false, rand: () => 0.99 }).score;
+    v *= 1 + (ECON_VALUE[id] ?? 0) + (GROW_BONUS[id] ?? 0);
+    if (v > bestV) { bestV = v; best = id; }
+  }
+  return best;
 }

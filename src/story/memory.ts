@@ -5,6 +5,7 @@ import type { RunState } from '../core/run';
 import { HAND_TYPES } from '../core/types';
 import { HAND_NAME } from '../core/consumables';
 import type { Line } from './script';
+import type { MetaState } from '../core/meta';
 
 const fmt = (n: number) => Math.floor(n).toLocaleString('ko-KR');
 
@@ -18,10 +19,25 @@ const GHOST_LINES: [JokerId, string][] = [
   ['shadow', '그림자를 달고 다니는구나. 그림자는 주인을 닮는다.'],
 ];
 
+// 지난 판들: 대왕은 다시 온 할머니를 알아본다
+function pastLines(r: RunState, m: Pick<MetaState, 'runs' | 'last' | 'fellAt'>): [string, string][] {
+  const out: [string, string][] = [];
+  const last = m.last;
+  const fell = m.fellAt[r.ante] ?? 0;
+  if (last && !last.won && last.ante === r.ante) {
+    out.push(['past-last', last.blind === 2 ? '또 왔나. 지난번엔 내 앞에서 지옥행이었지. 이번엔 어디 보자.' : '지난번엔 내 앞에 서 보지도 못하고 떨어졌다지. 이번엔 왔구나.']);
+  } else if (fell >= 2) {
+    out.push(['past-fell', `내 심판에서만 ${fell}번 떨어졌다. 명부에 다 적혀 있다.`]);
+  }
+  if (r.ante === 1 && last?.won) out.push(['past-won', '환생했다던 그 할멈이 왜 또 여기 있나. 이승에서 또 쓰러졌나.']);
+  else if (r.ante === 1 && m.runs >= 2) out.push(['past-runs', `또 왔구나. 이번이 ${m.runs + 1}번째 49재다. 저승 문턱이 닳겠다.`]);
+  return out;
+}
+
 // 우선순위대로 후보를 만들고, 아직 안 한 말 중 첫 번째를 고른다
-export function kingMemory(r: RunState, boss: BossId): Line | null {
+export function kingMemory(r: RunState, boss: BossId, meta?: Pick<MetaState, 'runs' | 'last' | 'fellAt'> | null): Line | null {
   const said = r.said ?? [];
-  const cands: [string, string][] = [];
+  const cands: [string, string][] = meta ? pastLines(r, meta) : [];
   const broken = r.stats.oathsBroken ?? 0;
   if (broken > 0) cands.push([`oath-broken-${broken}`, broken === 1 ? '업경 앞에서 한 맹세를 깼다지. 그것도 다 적혀 있다.' : `업경 앞에서 맹세를 ${broken}번이나 깼더구나. 다 적혀 있다.`]);
   for (const [id, text] of GHOST_LINES) if (r.jokers.some(j => j.id === id)) cands.push([`ghost-${id}`, text]);

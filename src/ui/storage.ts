@@ -1,6 +1,7 @@
 import type { JokerId } from '../core/types';
 import type { RunState } from '../core/run';
 import { JOKER_BY_ID } from '../core/jokers';
+import { newMeta, type MetaState } from '../core/meta';
 
 export interface Stats {
   runs: number;
@@ -21,7 +22,7 @@ export interface Settings {
   sort: 'rank' | 'suit';
 }
 
-const K = { run: 'nojat.v1.run', stats: 'nojat.v1.stats', settings: 'nojat.v1.settings' };
+const K = { run: 'nojat.v1.run', stats: 'nojat.v1.stats', settings: 'nojat.v1.settings', meta: 'nojat.v1.meta' };
 
 function read<T>(key: string): T | null {
   try {
@@ -67,3 +68,13 @@ export function loadRun(): RunState | null {
 export const saveRun = (r: RunState) => write(K.run, r);
 export const clearRun = () => { try { localStorage.removeItem(K.run); } catch { /* 무시 */ } };
 export const clearStats = () => { try { localStorage.removeItem(K.stats); } catch { /* 무시 */ } };
+
+// 저승 장부 (판이 끝나도 남는 것)
+export function loadMeta(): MetaState {
+  const m = read<MetaState>(K.meta);
+  if (!m || m.v !== 1) return newMeta();
+  const base = newMeta();
+  return { ...base, ...m, ups: { ...m.ups }, unlocked: (m.unlocked ?? []).filter(id => JOKER_BY_ID[id]), fellAt: { ...(m.fellAt ?? {}) } };
+}
+export const saveMeta = (m: MetaState) => write(K.meta, m);
+export const clearMeta = () => { try { localStorage.removeItem(K.meta); } catch { /* 무시 */ } };

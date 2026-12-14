@@ -3,7 +3,7 @@ import { h, fmt } from './dom';
 import { sound } from '../audio/sound';
 import { BLIND_REWARD, targetFor } from '../core/balance';
 import { BOSS_BY_ID, RULE_TEXT } from '../core/bosses';
-import { upcomingBoss, suitName } from '../core/run';
+import { upcomingBoss, suitName, pickCompanion } from '../core/run';
 import { JOKERS, JOKER_BY_ID } from '../core/jokers';
 import { HAND_NAME } from '../core/consumables';
 import { currentReview } from '../core/review';
@@ -17,7 +17,7 @@ import { ghostSvg } from '../art/ghosts';
 import { cardFaceSvg } from '../art/cards';
 import { confirmDialog, promptSeed, toast, openSheet, closeSheet } from './widgets';
 import { ENDING, OPENING, REVEAL_FULL } from '../story/script';
-import { clearStats, droppedOldRun, loadStats, markOldRunNoticed } from './storage';
+import { clearMeta, clearStats, droppedOldRun, loadMeta, loadStats, markOldRunNoticed } from './storage';
 import { ghostRow } from './game';
 
 const tap = () => sound.play('ui-tap');
@@ -47,6 +47,7 @@ export function renderMenu(app: App) {
         const seed = await promptSeed();
         if (seed) void app.startRun(seed);
       }),
+      h('button', { class: 'btn', onclick: () => { tap(); app.openLedger(); } }, '단골 주막', h('span', { class: 'hyang-chip' }, `향 ${app.meta.hyang}`)),
       h('div', { class: 'row2' }, btn('기록', () => app.openRecords()), btn('설정', () => app.openSettings(() => app.goMenu()))),
     ),
     h('p', { class: 'foot' }, app.stats.runs > 0 ? `${app.stats.runs}번 죽었고 ${app.stats.wins}번 살아났다` : '아이폰은 공유 → 홈 화면에 추가하면 전체 화면'),
@@ -91,7 +92,7 @@ export function renderBlind(app: App) {
         h('div', { class: 'blind-reward' }, `통과하면 노잣돈 ${BLIND_REWARD[b]}냥`),
       ),
       state === 'done' ? h('div', { class: 'stamp' }, '통과') : null,
-      state === 'now' ? btn('심판 받기', () => void app.beginBlind(oath), 'btn primary') : null,
+      state === 'now' ? btn('심판 받기', () => { if (r.offer) { pickCompanion(r, null); app.save(); } void app.beginBlind(oath); }, 'btn primary') : null,
     );
   });
   // 업경 앞 맹세: 지금 받을 심판 바로 밑에 붙인다
@@ -123,6 +124,8 @@ export function renderBlind(app: App) {
     oathNote,
   );
   rows.splice(r.blind + 1, 0, oathBox);
+  // 길동무 (단골 혜택): 첫 심판 전에 귀신 하나를 데리고 간다
+  if (r.offer?.length) rows.splice(r.blind + 1, 0, companionBox(app));
   const el = h('div', { class: 'blind-screen' },
     h('div', { class: 'bs-head' },
       h('div', {}, h('div', { class: 'ante' }, ANTE_NAME[r.ante - 1]), h('div', { class: 'day' }, r.ante < 8 ? `저승 ${ANTE_DAY[r.ante - 1]}` : '환생 심판')),
@@ -135,6 +138,30 @@ export function renderBlind(app: App) {
   app.mount(el, 'blind-wrap');
 }
 
+function companionBox(app: App): HTMLDivElement {
+  const r = app.run!;
+  const box = h('div', { class: 'oath-box comp-box' },
+    h('div', { class: 'oath-head' }, '길동무 · 하나만 데리고 간다'),
+    h('div', { class: 'comp-opts' }, ...r.offer!.map(id => {
+      const def = JOKER_BY_ID[id];
+      return h('button', { class: 'comp-opt', 'aria-label': `${def.name} 데리고 가기`, onclick: () => {
+        openSheet({
+          title: def.name, sub: `“${def.line}”`, art: ghostSvg(id), body: [def.desc],
+          actions: [{ label: '데리고 간다', primary: true, onClick: () => {
+            if (!pickCompanion(r, id)) return;
+            app.save();
+            sound.play('gong', { gain: 0.5 });
+            closeSheet();
+            renderBlind(app);
+          } }],
+        });
+      } }, h('span', { html: ghostSvg(id) }), h('b', {}, def.tag ?? def.name));
+    })),
+    h('p', { class: 'oath-rule' }, '눌러서 설명을 보고 고른다. 안 고르고 심판을 받으면 혼자 간다.'),
+  );
+  return box;
+}
+
 // ---------- 판결문 ----------
 export function renderResult(app: App) {
   const res = app.lastResult!;
@@ -144,7 +171,7 @@ export function renderResult(app: App) {
   // 진 판이면, 떨어진 심판에서 가장 아까웠던 손
   const miss = res.won ? null : currentReview(r)?.miss ?? null;
   const el = h('div', { class: 'verdict' + (res.won ? ' won' : ' lost') },
-    h('div', { class: 'scroll' },
+    h('div', { class: 'scroll' + (res.hyang.length ? ' has-hyang' : '') },
       h('div', { class: 'v-kind' }, '판 결 문'),
       h('h1', {}, res.won ? '환생' : '지옥행'),
       h('p', { class: 'v-sub' }, res.won ? '윤금례, 노인정에서 깨어남' : `${ANTE_NAME[r.ante - 1]} ${BLIND_NAME[r.blind]}에서 떨어짐`),
@@ -157,6 +184,10 @@ export function renderResult(app: App) {
         h('dt', {}, '시드'), h('dd', {}, r.seed, ' ', h('button', { class: 'btn tiny', onclick: async () => { try { await navigator.clipboard.writeText(r.seed); void toast('시드를 복사했다'); } catch { void toast(r.seed); } } }, '복사')),
       ),
       best.length ? h('div', { class: 'v-cards' }, ...best.map(c => h('div', { class: 'mini-card', html: cardFaceSvg(c) }))) : null,
+      res.hyang.length ? h('div', { class: 'v-hyang' },
+        ...res.hyang.map(l => h('div', {}, h('span', {}, l.label), h('b', {}, `향 +${l.amount}`))),
+        h('div', {}, h('span', {}, '단골 주막에 쌓인 향'), h('b', {}, `${app.meta.hyang}`)),
+      ) : null,
       h('div', { class: 'v-seal' }, res.won ? '轉' : '獄'),
     ),
     h('div', { class: 'v-btns' },
@@ -189,9 +220,11 @@ export function renderSettings(app: App, back: () => void) {
     seg('손패 정렬', [['rank', '숫자순'], ['suit', '무늬순']], () => s.sort, v => { s.sort = v as 'rank' | 'suit'; }),
     h('div', { class: 'danger' },
       btn('기록 지우기', async () => {
-        if (await confirmDialog('판 수, 도감, 본 장면을 모두 지울까?', '지우기')) {
+        if (await confirmDialog('판 수, 도감, 본 장면, 단골 주막의 향과 혜택을 모두 지울까?', '지우기')) {
           clearStats();
+          clearMeta();
           app.stats = loadStats();
+          app.meta = loadMeta();
           void toast('기록을 지웠다');
         }
       }, 'btn small'),

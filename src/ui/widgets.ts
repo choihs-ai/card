@@ -31,6 +31,8 @@ export function ghostEl(j: JokerInst): HTMLDivElement {
   el.innerHTML = ghostSvg(j.id);
   if (def.status && (j.id === 'incense' || j.v !== (def.initV ?? 0))) el.append(h('div', { class: 'badge' }, badgeText(j)));
   el.append(h('div', { class: 'gname' }, def.tag ?? def.name));
+  // 한이 풀린 단계
+  if (j.lv) el.append(h('div', { class: 'glv', 'aria-label': `한 ${j.lv}단계` }, `한${j.lv}`));
   return el;
 }
 

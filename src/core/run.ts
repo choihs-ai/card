@@ -2,8 +2,8 @@ import type { BossRule, Card, Consumable, Enh, HandType, JokerId, JokerInst, Sui
 import { ENHS, HAND_TYPES, RANKS, SUITS } from './types';
 import {
   ANTES, CONSUMABLE_PRICE, CONSUMABLE_SLOTS, DISCARDS_PER_ROUND, HAND_SIZE, HANDS_PER_ROUND,
-  INTEREST_CAP, INTEREST_PER, JOKER_SLOTS, MAX_SELECT, RARITY_WEIGHT, REROLL_START,
-  SHOP_ITEM_SLOTS, SHOP_PACK_SLOTS, START_MONEY, BLIND_REWARD, roundTarget, targetFor,
+  INTEREST_CAP, INTEREST_PER, MAX_SELECT, RARITY_WEIGHT,
+  SHOP_PACK_SLOTS, START_MONEY, BLIND_REWARD, roundTarget, targetFor,
 } from './balance';
 import { Rng, type RngState } from './rng';
 import { cardLabel, sortCards, standardDeck } from './cards';
@@ -14,6 +14,8 @@ import { TAROTS, TAROT_BY_ID, applyTarot } from './consumables';
 import type { Review } from './review';
 import { OATH_BREAK, OATH_BY_TYPE, containsType, oathOffers, type Oath } from './oath';
 import { HAND_NAME } from './consumables';
+import { BASE_MODS, companionOffer, type RunMods } from './meta';
+import { GHOST_LV } from './balance';
 
 export type Phase = 'blind' | 'round' | 'shop' | 'won' | 'lost';
 export type PackKind = 'cards' | 'planets' | 'tarots' | 'jokers';
@@ -101,15 +103,22 @@ export interface RunState {
   scored: Record<number, number>;
   // 화면 쪽 표시: 통과 직후 장면·정산을 아직 다 못 본 상태 (앱을 닫았다 열어도 이어서 보여 준다)
   uiPending?: 'clear' | null;
+  // 저승 장부에서 실어 온 조건 (없으면 기본값)
+  mods?: RunMods;
+  // 길동무 후보 (첫 심판 전에 하나 고른다)
+  offer?: JokerId[] | null;
 }
+
+export const modsOf = (r: RunState): RunMods => r.mods ?? BASE_MODS;
+export const slotsOf = (r: RunState) => modsOf(r).slots;
 
 const zeroLevels = () => Object.fromEntries(HAND_TYPES.map(h => [h, 1])) as Record<HandType, number>;
 
-export function newRun(seed: string, seeded = false): RunState {
+export function newRun(seed: string, seeded = false, mods: RunMods | null = null): RunState {
   const deck = standardDeck(1);
   const bossRng = Rng.from(seed, 'boss');
   const borrowedRule = bossRng.pick<BossRule>(['jingwang', 'chogang', 'songje', 'ogwan', 'yeomra', 'byeonseong', 'taesan']);
-  return {
+  const r: RunState = {
     version: 2, seed, seeded, ante: 1, blind: 0, phase: 'blind',
     deck, draw: [], hand: [], discarded: [], faceDown: [], sortMode: 'rank',
     money: START_MONEY, jokers: [], consumables: [], levels: zeroLevels(),
@@ -119,6 +128,27 @@ export function newRun(seed: string, seeded = false): RunState {
     nextId: deck.length + 1, nextUid: 1, scored: {},
     stats: { bestHand: 0, bestHandType: null, bestHandCards: [], handCounts: Object.fromEntries(HAND_TYPES.map(h => [h, 0])) as Record<HandType, number>, hands: 0, discards: 0, boughtJokers: [] },
   };
+  if (mods) applyMods(r, mods);
+  return r;
+}
+
+function applyMods(r: RunState, mods: RunMods) {
+  r.mods = mods;
+  r.money = mods.money;
+  r.discardsLeft = mods.discards;
+  if (mods.sleeve) r.consumables.push({ kind: 'planet', hand: Rng.from(r.seed, 'sleeve').pick(['pair', 'twopair', 'three', 'flush', 'straight'] as HandType[]) });
+  if (mods.companion) r.offer = companionOffer(r.seed, mods.pool ?? JOKERS.map(j => j.id));
+}
+
+// 길동무 고르기 (null이면 혼자 간다)
+export function pickCompanion(r: RunState, id: JokerId | null): boolean {
+  if (!r.offer) return false;
+  if (id !== null) {
+    if (!r.offer.includes(id) || r.jokers.length >= slotsOf(r)) return false;
+    r.jokers.push(newJoker(id, r.nextUid++));
+  }
+  r.offer = null;
+  return true;
 }
 
 export const cardById = (r: RunState, id: number) => r.deck.find(c => c.id === id)!;
@@ -196,7 +226,8 @@ export function startBlind(r: RunState, oath?: HandType | null): number[] {
   r.oath = od ? { ...od, kept: true } : null;
   if (od) r.stats.oaths = (r.stats.oaths ?? 0) + 1;
   r.handsLeft = HANDS_PER_ROUND;
-  r.discardsLeft = r.boss?.rules.includes('chogang') ? 1 : DISCARDS_PER_ROUND;
+  // 넉넉한 소매의 버리기 덤은 대왕 앞에서는 안 통한다
+  r.discardsLeft = r.boss?.rules.includes('chogang') ? 1 : r.boss ? DISCARDS_PER_ROUND : modsOf(r).discards;
   r.discardsUsed = 0;
   r.roundScore = 0;
   r.playedTypes = [];
@@ -451,6 +482,12 @@ function settle(r: RunState) {
     }
   }
   for (const j of r.jokers) JOKER_BY_ID[j.id].growOnClear?.(j, r.discardsUsed);
+  // 한이 풀린다: 대왕 심판을 함께 넘은 귀신은 한 단계 오른다
+  if (r.blind === 2) {
+    const up = r.jokers.filter(j => (j.lv ?? 0) < GHOST_LV.max);
+    for (const j of up) j.lv = (j.lv ?? 0) + 1;
+    if (up.length) lines.push({ label: `귀신 ${up.length}마리의 한이 조금 풀렸다`, amount: 0, note: true });
+  }
   r.luck = luck.s;
   r.money += lines.reduce((s, l) => s + l.amount, 0);
   r.lastSettle = lines;
@@ -473,7 +510,8 @@ function rollRarity(rng: Rng): Rarity {
 
 function availableJokers(r: RunState, exclude: JokerId[]): JokerId[] {
   const owned = r.jokers.map(j => j.id);
-  return JOKERS.map(j => j.id).filter(id => !owned.includes(id) && !exclude.includes(id));
+  const pool = modsOf(r).pool;
+  return JOKERS.map(j => j.id).filter(id => !owned.includes(id) && !exclude.includes(id) && (!pool || pool.includes(id)));
 }
 
 function rollJoker(r: RunState, rng: Rng, exclude: JokerId[]): JokerId | null {
@@ -491,7 +529,7 @@ function rollConsumable(rng: Rng, planet: boolean): Consumable {
 function rollItems(r: RunState, rng: Rng): ShopItem[] {
   const items: ShopItem[] = [];
   const shown: JokerId[] = [];
-  for (let i = 0; i < SHOP_ITEM_SLOTS; i++) {
+  for (let i = 0; i < modsOf(r).shopSlots; i++) {
     const roll = rng.weighted<'joker' | 'planet' | 'tarot'>([['joker', 70], ['planet', 15], ['tarot', 15]]);
     const jid = roll === 'joker' ? rollJoker(r, rng, shown) : null;
     if (jid) {
@@ -512,7 +550,7 @@ function openShop(r: RunState) {
     const kind = rng.weighted<PackKind>([['cards', 35], ['planets', 25], ['tarots', 25], ['jokers', 15]]);
     packs.push({ kind, price: PACK_PRICE[kind] });
   }
-  r.shop = { items, packs, reroll: REROLL_START, rng: rng.s, packCount: 0 };
+  r.shop = { items, packs, reroll: modsOf(r).rerollStart, rng: rng.s, packCount: 0 };
 }
 
 export function reroll(r: RunState): boolean {
@@ -530,7 +568,7 @@ export function canBuyItem(r: RunState, i: number): string | null {
   if (!it || it.sold) return '없음';
   if (r.pack) return '꾸러미를 먼저 닫아야 한다';
   if (r.money < it.price) return '노잣돈이 모자란다';
-  if (it.kind === 'joker' && r.jokers.length >= JOKER_SLOTS) return '귀신 칸이 꽉 찼다';
+  if (it.kind === 'joker' && r.jokers.length >= slotsOf(r)) return '귀신 칸이 꽉 찼다';
   if (it.kind === 'consumable' && r.consumables.length >= CONSUMABLE_SLOTS) return '소모품 칸이 꽉 찼다';
   return null;
 }
@@ -613,7 +651,7 @@ export function pickPack(r: RunState, optionIndex: number, targetIds: number[] =
   const opt = pack.options[optionIndex];
   if (!opt) return '없음';
   if (opt.kind === 'joker') {
-    if (r.jokers.length >= JOKER_SLOTS) return '귀신 칸이 꽉 찼다';
+    if (r.jokers.length >= slotsOf(r)) return '귀신 칸이 꽉 찼다';
     r.jokers.push(newJoker(opt.id, r.nextUid++));
     r.stats.boughtJokers.push(opt.id);
   } else if (opt.kind === 'card') {

@@ -2,15 +2,15 @@ import type { App } from './app';
 import type { Card, JokerInst } from '../core/types';
 import {
   canDiscard, canPlay, cardById, discard, oldManActive, play, reorderHand, reorderJokers,
-  setSort, sellJoker, useConsumable, canUseConsumable, canPeek, peekTop, PEEK_COST, type PlayOutcome, type SettleLine,
+  setSort, sellJoker, useConsumable, canUseConsumable, canPeek, peekTop, PEEK_COST, type PlayOutcome, type SettleLine, slotsOf,
 } from '../core/run';
 import { baseFor, handTypeFor, type ScoreStep } from '../core/scoring';
 import { bestPlay, notePlay } from '../core/review';
 import { OATH_BREAK, containsType } from '../core/oath';
 import { isDebuffed, BOSS_BY_ID, RULE_TEXT } from '../core/bosses';
-import { JOKER_BY_ID, sellPrice } from '../core/jokers';
+import { JOKER_BY_ID, ghostScale, sellPrice } from '../core/jokers';
 import { HAND_NAME, consumableDesc, consumableName } from '../core/consumables';
-import { MAX_SELECT, OLD_MAN_X } from '../core/balance';
+import { GHOST_LV, MAX_SELECT, OLD_MAN_X } from '../core/balance';
 import { ghostSvg, oldManSvg } from '../art/ghosts';
 import { consumableSvg, kingSvg, speakerSvg, type KingExpr } from '../art/figures';
 import { h, fmt, fmtMult, sleep, nextFrame } from './dom';
@@ -25,7 +25,7 @@ interface Pos { x: number; y: number; r: number; z: number }
 export function ghostRow(app: App, interactive: boolean, opts: { onChange?: () => void; showOldMan?: boolean } = {}): HTMLElement {
   const r = app.run!;
   const row = h('div', { class: 'ghost-row' });
-  const slots = 5;
+  const slots = slotsOf(r);
   const draw = () => {
     row.replaceChildren();
     r.jokers.forEach(j => row.append(wireGhost(j)));
@@ -88,7 +88,9 @@ export function ghostRow(app: App, interactive: boolean, opts: { onChange?: () =
         title: def.name,
         sub: `“${def.line}”`,
         art: ghostSvg(j.id),
-        body: [def.desc, def.status ? h('p', { class: 'status' }, def.status(j.v)) : '', mimicNote ?? '', h('p', { class: 'muted' }, `${{ common: '흔함', uncommon: '드묾', rare: '전설' }[def.rarity]} · 끌어서 순서를 바꿀 수 있다`)],
+        body: [def.desc, def.status ? h('p', { class: 'status' }, def.status(j.v)) : '', mimicNote ?? '',
+          h('p', { class: 'status' }, j.lv ? `한 ${j.lv}단계: 점수 효과 ×${ghostScale(j.lv).toFixed(2).replace(/0$/, '')}` : '한이 아직 그대로다'),
+          h('p', { class: 'muted' }, `대왕 심판을 함께 넘을 때마다 한이 한 단계 풀려 점수 효과가 커진다 (최대 ${GHOST_LV.max}단계). 보내면 처음부터.`), h('p', { class: 'muted' }, `${{ common: '흔함', uncommon: '드묾', rare: '전설' }[def.rarity]} · 끌어서 순서를 바꿀 수 있다`)],
         actions: interactive ? [{
           label: `보내기 +${sellPrice(j.id)}냥`, onClick: () => {
             sellJoker(r, j.uid);

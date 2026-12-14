@@ -462,3 +462,35 @@ svg { display: block; }
 .btn.daily { flex-direction: column; gap: 0; }
 .btn.daily small { font-size: 12px; }
 .v-daily { margin: -8px 0 12px; font-size: 13px; color: #6B5A34; }
+
+/* 단골 주막 (저승 장부) */
+.lg-head { display: flex; align-items: baseline; justify-content: space-between; }
+.lg-hyang { font-family: var(--serif); font-size: 22px; color: var(--paper2); }
+.lg-line { color: var(--paper-dim); font-size: 14px; margin: 0; }
+.lg-ups { display: flex; flex-direction: column; gap: 8px; }
+.lg-up { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1.5px solid var(--ink3); border-radius: 8px; }
+.lg-up.has { border-color: var(--paper-dim); }
+.lg-up-text { flex: 1; min-width: 0; }
+.lg-up-name { font-size: 16px; display: flex; align-items: center; gap: 8px; }
+.lg-up-desc { font-size: 13px; color: var(--paper-dim); margin-top: 2px; }
+.lg-pips { display: inline-flex; gap: 3px; }
+.lg-pips i { width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid var(--paper-dim); }
+.lg-pips i.on { background: var(--red); border-color: var(--red); }
+.lg-buy { flex: none; min-width: 72px; }
+.lg-ghost .lg-cost { position: absolute; top: 2px; left: 0; right: 0; text-align: center; font-size: 11px; color: var(--red); }
+.lg-ghost svg { filter: grayscale(1) opacity(.55); }
+/* 귀신의 한 단계 */
+.glv { position: absolute; top: -6px; left: -6px; background: var(--paper2); color: var(--red); border: 1.5px solid var(--red);
+  font-size: 11px; line-height: 1; padding: 2px 3px; border-radius: 4px; pointer-events: none; }
+/* 길동무 고르기 */
+.comp-box .oath-opt b { font-size: 14px; }
+.comp-opts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.comp-opt { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 4px; min-height: 44px; background: var(--paper); color: var(--ink);
+  border: 2px solid var(--paper); border-radius: 8px; font: inherit; font-size: 13px; }
+.comp-opt svg { width: 46px; height: auto; }
+.comp-opt.on { border-color: var(--red); }
+/* 판결문의 향 */
+.scroll.has-hyang { padding-bottom: 82px; }
+.v-hyang { margin-top: 12px; text-align: left; border-top: 1px dashed currentColor; padding-top: 8px; font-size: 14px; }
+.v-hyang div { display: flex; justify-content: space-between; }
+.menu .hyang-chip { font-size: 12px; opacity: .8; margin-left: 6px; }

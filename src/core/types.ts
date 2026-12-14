@@ -36,6 +36,8 @@ export interface JokerInst {
   id: JokerId;
   // 성장 귀신의 누적값, 향불의 남은 양
   v: number;
+  // 한이 풀린 단계 (대왕 심판을 함께 넘을 때마다 +1, 최대 GHOST_LV_MAX). 점수 효과가 커진다.
+  lv?: number;
 }
 
 export type TarotId =

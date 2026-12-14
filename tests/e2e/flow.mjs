@@ -521,6 +521,76 @@ try {
     check('두 번 탭 콘솔 오류 없음', errors.length === 0, errors.slice(0, 3).join(' | '));
     await ctx.close();
   }
+
+  // 저승 장부: 향으로 단골 혜택을 사고, 길동무를 데리고 가고, 지면 향을 받는다
+  {
+    const ctx = await browser.newContext({ ...devices['iPhone 8'], deviceScaleFactor: 1 });
+    const page = await ctx.newPage();
+    const errors = [];
+    page.on('pageerror', e => errors.push(String(e)));
+    await page.goto(BASE);
+    await page.evaluate(() => localStorage.setItem('nojat.v1.meta', JSON.stringify({ v: 1, hyang: 40, total: 40, ups: {}, unlocked: [], runs: 3, last: { won: false, ante: 1, blind: 2 }, fellAt: { 1: 2 } })));
+    await page.reload();
+    await page.waitForTimeout(300);
+    const chip = await page.locator('.hyang-chip').textContent();
+    check('메뉴에 단골 주막과 향', chip === '향 40', chip);
+    await page.getByRole('button', { name: /단골 주막/ }).tap();
+    await page.waitForSelector('.ledger-screen');
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: SHOTS + 'ledger.png', fullPage: true });
+    const tinyL = await tinyText(page);
+    check('단골 주막 글자 11px 이상', tinyL.length === 0, tinyL.slice(0, 4).join(', '));
+    const covL = await covered(page);
+    check('단골 주막 단추가 가려지지 않음', covL.length === 0, covL.slice(0, 4).join(', '));
+    const buy = async name => { await page.locator('.lg-up', { hasText: name }).locator('.lg-buy').tap(); await page.waitForTimeout(350); };
+    await buy('길동무');
+    await buy('귀신 자리');
+    await page.locator('.lg-ghost').first().tap();
+    await page.locator('.sheet .btn.primary').tap();
+    await page.waitForTimeout(400);
+    const meta = await page.evaluate(() => JSON.parse(localStorage.getItem('nojat.v1.meta')));
+    check('혜택과 귀신 풀기에 향이 든다 (40 - 길동무 8 - 귀신 자리 22 - 탈 귀신 4)', meta.hyang === 6 && meta.ups.companion === 1 && meta.ups.slot === 1 && meta.unlocked.join() === 'tal', JSON.stringify({ h: meta.hyang, ups: meta.ups, un: meta.unlocked }));
+    const hy = await page.locator('.lg-hyang').textContent();
+    check('단골 주막의 향 표시가 줄어든다', hy === `향 ${meta.hyang}`, hy);
+    await page.getByRole('button', { name: '돌아가기' }).tap();
+    await page.getByRole('button', { name: '새 판' }).tap();
+    await page.waitForSelector('.scene');
+    await page.locator('.scene-skip').tap();
+    await page.waitForSelector('.blind-screen');
+    await page.waitForTimeout(400);
+    const opts = await page.locator('.comp-opt').count();
+    check('길동무 후보 3마리', opts === 3, String(opts));
+    const compH = await page.locator('.comp-opt').first().evaluate(e => e.getBoundingClientRect().height);
+    check('길동무 단추 44px 이상', compH >= 44, String(compH));
+    await page.screenshot({ path: SHOTS + 'companion.png' });
+    await page.locator('.comp-opt').nth(1).tap();
+    await page.locator('.sheet .btn.primary').tap();
+    await page.waitForTimeout(500);
+    const row = await page.evaluate(() => ({ ghosts: document.querySelectorAll('.ghost-row .ghost[data-uid]').length, slots: document.querySelectorAll('.ghost-row .ghost').length, offer: window.__app.run.offer, money: window.__app.run.money }));
+    check('길동무가 귀신 줄에, 칸은 6개', row.ghosts === 1 && row.slots === 6 && row.offer === null, JSON.stringify(row));
+    await page.getByRole('button', { name: '심판 받기' }).tap();
+    await page.waitForSelector('.game');
+    await page.waitForTimeout(900);
+    await page.screenshot({ path: SHOTS + 'game-6slots.png' });
+    const tinyG = await tinyText(page);
+    check('귀신 6칸 게임판 글자 11px 이상', tinyG.length === 0, tinyG.slice(0, 4).join(', '));
+    // 일부러 진다
+    await page.evaluate(() => { window.__app.run.handsLeft = 1; window.__app.run.target = 1e9; });
+    await page.locator('.table .card').first().tap();
+    await page.locator('.btn.play').tap();
+    await page.waitForSelector('.scene', { timeout: 20000 });
+    await page.locator('.scene-skip').tap();
+    await page.waitForSelector('.verdict');
+    await page.waitForTimeout(900);
+    const vh = await page.locator('.v-hyang').innerText();
+    const after = await page.evaluate(() => JSON.parse(localStorage.getItem('nojat.v1.meta')));
+    check('판결문에 받은 향', vh.includes('향 +1') && after.hyang === meta.hyang + 1 && after.runs === 4, `${vh.replace(/\n/g, ' ')} / ${after.hyang}`);
+    await page.screenshot({ path: SHOTS + 'verdict-hyang.png', fullPage: true });
+    const ov = await page.evaluate(() => { const a = document.querySelector('.v-seal').getBoundingClientRect(), b = document.querySelector('.v-hyang').getBoundingClientRect(); return a.top < b.bottom && b.top < a.bottom && a.left < b.right && b.left < a.right; });
+    check('판결문 도장이 향 줄을 가리지 않음', !ov);
+    check('저승 장부 콘솔 오류 없음', errors.length === 0, errors.slice(0, 3).join(' | '));
+    await ctx.close();
+  }
 } catch (e) {
   check('흐름 끝까지', false, String(e).slice(0, 400));
   for (const c of browser.contexts()) for (const p of c.pages()) await p.screenshot({ path: SHOTS + 'fail.png' }).catch(() => {});
